@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             val permissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
-                if (granted) launchSpeech(speechLauncher = { speechLauncher.launch(it) }.let { speechLauncher })
+                if (granted) launchSpeech(speechLauncher)
                 else {
                     reply = "Necesito permiso del micrófono para escucharte."
                     speak(reply)
@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                     listening = true
-                                    launchSpeech { speechLauncher.launch(it) }
+                                    launchSpeech(speechLauncher)
                                 } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             modifier = Modifier.fillMaxWidth().height(56.dp),
