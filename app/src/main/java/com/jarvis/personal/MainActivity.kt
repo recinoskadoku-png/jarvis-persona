@@ -149,11 +149,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openApp(packageName: String, error: String): String {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-        return if (intent == null) error else {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-            "Abriendo la aplicación."
+        return try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            val intent = launchIntent ?: if (packageName == "com.whatsapp") {
+                Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send")).setPackage(packageName)
+            } else {
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+            }
+
+            if (intent.resolveActivity(packageManager) == null) {
+                error
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                "Abriendo la aplicación."
+            }
+        } catch (_: Exception) {
+            error
         }
     }
 
