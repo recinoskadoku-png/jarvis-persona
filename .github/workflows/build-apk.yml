@@ -2,7 +2,7 @@ name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, "feature/jarvis-3-supabase" ]
 permissions:
   contents: read
 jobs:
@@ -22,9 +22,11 @@ jobs:
           gradle-version: 8.9
       - name: Build debug APK
         run: gradle assembleDebug
+        env:
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-debug-apk
+          name: JARVIS-3.0-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
