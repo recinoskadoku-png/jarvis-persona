@@ -46,6 +46,18 @@ class MainActivity : ComponentActivity() {
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
 
+            val contactsPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                reply = if (granted) {
+                    "Permiso concedido. Pulsa hablar y dime el nombre del contacto."
+                } else {
+                    whatsappStep = 0
+                    "Sin permiso de contactos no puedo buscar a quién enviar el mensaje."
+                }
+                speak(reply)
+            }
+
             val speechLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) { result ->
@@ -125,18 +137,6 @@ class MainActivity : ComponentActivity() {
                     reply = "Necesito permiso del micrófono para escucharte."
                     speak(reply)
                 }
-            }
-
-            val contactsPermissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                reply = if (granted) {
-                    "Permiso concedido. Pulsa hablar y dime el nombre del contacto."
-                } else {
-                    whatsappStep = 0
-                    "Sin permiso de contactos no puedo buscar a quién enviar el mensaje."
-                }
-                speak(reply)
             }
 
             MaterialTheme(colorScheme = darkColorScheme()) {
