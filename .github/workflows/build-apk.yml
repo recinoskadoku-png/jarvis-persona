@@ -1,4 +1,5 @@
 name: Build JARVIS APK
+# Supports manual runs and automatic builds on the JARVIS 3.0 branch.
 on:
   workflow_dispatch:
   push:
