@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -38,8 +39,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var heard by remember { mutableStateOf("Pulsa el botón y habla conmigo.") }
-            var reply by remember { mutableStateOf("Hola. Soy JARVIS 2.0. ¿En qué puedo ayudarte?") }
+            var reply by remember { mutableStateOf("Hola. Soy JARVIS 3.0. ¿En qué puedo ayudarte?") }
             var listening by remember { mutableStateOf(false) }
+            var whatsappStep by remember { mutableIntStateOf(0) }
+            var contactName by remember { mutableStateOf("") }
+            var contactPhone by remember { mutableStateOf("") }
+            var messageText by remember { mutableStateOf("") }
 
             val speechLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
@@ -50,7 +55,61 @@ class MainActivity : ComponentActivity() {
                     ?.firstOrNull()
                 if (!phrase.isNullOrBlank()) {
                     heard = phrase
-                    reply = handleCommand(phrase)
+                    if (whatsappStep == 0) {
+                        if ("whatsapp" in phrase.lowercase(Locale.ROOT) &&
+                            ("enviar" in phrase.lowercase(Locale.ROOT) || "mensaje" in phrase.lowercase(Locale.ROOT))) {
+                            whatsappStep = 1
+                            reply = "Claro. ¿A qué contacto quieres enviar el WhatsApp? Dime su nombre."
+                        } else {
+                            reply = handleCommand(phrase)
+                        }
+                    } else {
+                        when (whatsappStep) {
+                            1 -> {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                                    reply = "Necesito permiso para consultar tus contactos. Concédelo y después dime otra vez el nombre."
+                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                } else {
+                                    val matches = findContacts(phrase)
+                                    when {
+                                        matches.isEmpty() -> reply = "No encontré ese contacto. Inténtalo con su nombre y apellido."
+                                        matches.size > 1 -> reply = "Encontré varios contactos. Dime el nombre y apellido exactos."
+                                        else -> {
+                                            contactName = matches[0].first
+                                            contactPhone = matches[0].second
+                                            whatsappStep = 2
+                                            reply = "Encontré a $contactName. ¿Qué mensaje quieres enviarle?"
+                                        }
+                                    }
+                                }
+                            }
+                            2 -> {
+                                messageText = phrase.trim()
+                                whatsappStep = 3
+                                reply = "El mensaje para $contactName dice: $messageText. ¿Confirmas que lo prepare en WhatsApp? Di sí o no."
+                            }
+                            3 -> {
+                                val answer = phrase.lowercase(Locale.ROOT).trim()
+                                when {
+                                    answer == "sí" || answer == "si" || "confirmo" in answer || "envíalo" in answer || "envialo" in answer -> {
+                                        reply = openWhatsAppMessage(contactPhone, messageText)
+                                        whatsappStep = 0
+                                        contactName = ""
+                                        contactPhone = ""
+                                        messageText = ""
+                                    }
+                                    answer == "no" || "cancelar" in answer -> {
+                                        whatsappStep = 0
+                                        contactName = ""
+                                        contactPhone = ""
+                                        messageText = ""
+                                        reply = "De acuerdo. Cancelé el envío."
+                                    }
+                                    else -> reply = "Por favor, di sí para abrir WhatsApp o no para cancelar."
+                                }
+                            }
+                        }
+                    }
                     speak(reply)
                 } else {
                     reply = "No pude entenderte. Inténtalo otra vez."
@@ -68,6 +127,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val contactsPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                reply = if (granted) {
+                    "Permiso concedido. Pulsa hablar y dime el nombre del contacto."
+                } else {
+                    whatsappStep = 0
+                    "Sin permiso de contactos no puedo buscar a quién enviar el mensaje."
+                }
+                speak(reply)
+            }
+
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -79,7 +150,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("ASISTENTE PERSONAL · VERSIÓN 2.0", style = MaterialTheme.typography.labelMedium)
+                        Text("ASISTENTE PERSONAL · VERSIÓN 3.0", style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(28.dp))
                         Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(20.dp)) {
@@ -104,16 +175,61 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
-                                reply = "Puedo abrir WhatsApp, YouTube, la cámara, el navegador y ajustes. También puedo decirte la hora y la fecha."
+                                reply = "Puedo abrir WhatsApp, preparar mensajes para tus contactos con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes. También puedo decirte la hora y la fecha."
                                 speak(reply)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("¿QUÉ PUEDES HACER?") }
                         Spacer(Modifier.height(8.dp))
-                        Text("Los comandos de voz básicos funcionan sin una cuenta de IA.", style = MaterialTheme.typography.bodySmall)
+                        Text("Para enviar un WhatsApp di: enviar mensaje por WhatsApp.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
+        }
+    }
+
+    private fun findContacts(name: String): List<Pair<String, String>> {
+        val results = mutableListOf<Pair<String, String>>()
+        val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(name))
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        try {
+            contentResolver.query(uri, projection, null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val displayName = cursor.getString(nameIndex) ?: continue
+                    val number = cursor.getString(numberIndex) ?: continue
+                    if (results.none { it.second == number }) results.add(displayName to number)
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+        return results
+    }
+
+    private fun openWhatsAppMessage(phone: String, message: String): String {
+        val digits = phone.filter { it.isDigit() }
+        val internationalNumber = when {
+            digits.length == 8 -> "503$digits"
+            digits.startsWith("503") -> digits
+            else -> digits
+        }
+        if (internationalNumber.isBlank()) return "El contacto no tiene un número válido."
+        return try {
+            val uri = Uri.parse("https://wa.me/$internationalNumber?text=" + Uri.encode(message))
+            val intent = Intent(Intent.ACTION_VIEW, uri).setPackage("com.whatsapp")
+            if (intent.resolveActivity(packageManager) == null) {
+                "No pude abrir WhatsApp. Comprueba que esté instalado."
+            } else {
+                startActivity(intent)
+                "Abriendo WhatsApp con el mensaje preparado. Revisa el chat y pulsa Enviar."
+            }
+        } catch (_: Exception) {
+            "No pude preparar el mensaje en WhatsApp."
         }
     }
 
@@ -156,17 +272,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
             }
-
-            if (intent.resolveActivity(packageManager) == null) {
-                error
-            } else {
+            if (intent.resolveActivity(packageManager) == null) error
+            else {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
                 "Abriendo la aplicación."
             }
-        } catch (_: Exception) {
-            error
-        }
+        } catch (_: Exception) { error }
     }
 
     private fun openCamera(): String {
