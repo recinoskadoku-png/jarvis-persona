@@ -1,8 +1,10 @@
 package com.jarvis.personal
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -18,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -26,83 +30,163 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speaker = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) speaker?.language = Locale("es", "SV")
-        }
-        setContent {
-            var heard by remember { mutableStateOf("Estoy listo para ayudarte.") }
-            var reply by remember { mutableStateOf("Hola. Soy JARVIS, tu asistente personal.") }
-            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (granted) startListening { heard = it; reply = respond(it); speaker?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis") }
-                else reply = "Necesito permiso del micrófono para escuchar tus comandos."
+            if (status == TextToSpeech.SUCCESS) {
+                speaker?.language = Locale("es", "SV")
+                speaker?.setSpeechRate(0.92f)
             }
-            val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                val phrase = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        }
+
+        setContent {
+            var heard by remember { mutableStateOf("Pulsa el botón y habla conmigo.") }
+            var reply by remember { mutableStateOf("Hola. Soy JARVIS 2.0. ¿En qué puedo ayudarte?") }
+            var listening by remember { mutableStateOf(false) }
+
+            val speechLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                listening = false
+                val phrase = result.data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
                 if (!phrase.isNullOrBlank()) {
                     heard = phrase
-                    reply = respond(phrase)
-                    speaker?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                    reply = handleCommand(phrase)
+                    speak(reply)
+                } else {
+                    reply = "No pude entenderte. Inténtalo otra vez."
+                    speak(reply)
                 }
             }
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge)
-                        Text("ASISTENTE PERSONAL", style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.height(32.dp))
+
+            val permissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) launchSpeech(speechLauncher = { speechLauncher.launch(it) }.let { speechLauncher })
+                else {
+                    reply = "Necesito permiso del micrófono para escucharte."
+                    speak(reply)
+                }
+            }
+
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("ASISTENTE PERSONAL · VERSIÓN 2.0", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(28.dp))
                         Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(20.dp)) {
-                                Text("TE ESCUCHÉ", style = MaterialTheme.typography.labelSmall)
+                                Text("TE ESCUCHÉ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(heard, style = MaterialTheme.typography.bodyLarge)
-                                Spacer(Modifier.height(16.dp))
-                                Text("RESPUESTA", style = MaterialTheme.typography.labelSmall)
+                                Spacer(Modifier.height(18.dp))
+                                Text("JARVIS RESPONDE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(reply, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
-                        Button(onClick = {
-                            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                startListening { heard = it; reply = respond(it); speaker?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis") }
-                            } else permission.launch(Manifest.permission.RECORD_AUDIO)
-                        }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("HABLAR CON JARVIS") }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = { reply = "Estoy funcionando en modo básico. Las funciones inteligentes en línea se añadirán en la siguiente etapa."; speaker?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis") }, modifier = Modifier.fillMaxWidth()) { Text("MODO BÁSICO") }
+                        Spacer(Modifier.height(26.dp))
+                        Button(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    listening = true
+                                    launchSpeech { speechLauncher.launch(it) }
+                                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            enabled = !listening
+                        ) { Text(if (listening) "ESCUCHANDO…" else "HABLAR CON JARVIS") }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                reply = "Puedo abrir WhatsApp, YouTube, la cámara, el navegador y ajustes. También puedo decirte la hora y la fecha."
+                                speak(reply)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("¿QUÉ PUEDES HACER?") }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Los comandos de voz básicos funcionan sin una cuenta de IA.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
     }
 
-    private fun startListening(onResult: (String) -> Unit) {
+    private fun launchSpeech(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-SV")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con JARVIS")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-        try { startActivityForResult(intent, 1001) } catch (_: Exception) { onResult("No se encontró un servicio de reconocimiento de voz.") }
+        try { launcher.launch(intent) } catch (_: Exception) { speak("No hay un servicio de reconocimiento de voz disponible.") }
     }
 
-    @Deprecated("Deprecated by Android; retained for broad device compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1001 && resultCode == RESULT_OK) {
-            val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (text.isNotBlank()) speaker?.speak(respond(text), TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-        }
-    }
-
-    private fun respond(command: String): String {
-        val value = command.lowercase(Locale.getDefault())
+    private fun handleCommand(command: String): String {
+        val value = command.lowercase(Locale.ROOT)
         return when {
-            "hola" in value -> "Hola. Aquí estoy, listo para ayudarte."
-            "hora" in value -> "Puedes consultar la hora actual en tu teléfono."
+            "whatsapp" in value -> openApp("com.whatsapp", "No encuentro WhatsApp.")
+            "youtube" in value -> openApp("com.google.android.youtube", "No encuentro YouTube.")
+            "cámara" in value || "camara" in value -> openCamera()
+            "configuración" in value || "configuracion" in value || "ajustes" in value -> openSettings()
+            "navegador" in value || "internet" in value || "google" in value || "chrome" in value -> openBrowser()
+            "llama" in value || "marcar" in value || "teléfono" in value || "telefono" in value -> openDialer()
+            "hora" in value -> "Son las " + SimpleDateFormat("h:mm a", Locale("es", "SV")).format(Date()) + "."
+            "fecha" in value || "día es hoy" in value || "dia es hoy" in value ->
+                "Hoy es " + SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(Date()) + "."
             "cómo estás" in value || "como estas" in value -> "Funcionando correctamente. ¿Qué necesitas?"
+            "hola" in value -> "Hola. Aquí estoy, listo para ayudarte."
             "gracias" in value -> "Siempre a tus órdenes."
-            else -> "Te escuché decir: $command. Por ahora estoy en modo básico y seguiré ampliando mis funciones."
+            "ayuda" in value || "qué puedes hacer" in value || "que puedes hacer" in value ->
+                "Puedo abrir WhatsApp, YouTube, cámara, navegador y ajustes. También puedo decirte la hora y la fecha."
+            else -> "Te escuché decir: $command. Todavía estoy ampliando mis funciones."
         }
+    }
+
+    private fun openApp(packageName: String, error: String): String {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        return if (intent == null) error else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            "Abriendo la aplicación."
+        }
+    }
+
+    private fun openCamera(): String {
+        val intent = Intent("android.media.action.IMAGE_CAPTURE")
+        return if (intent.resolveActivity(packageManager) == null) "No encuentro una aplicación de cámara."
+        else { startActivity(intent); "Abriendo la cámara." }
+    }
+
+    private fun openSettings(): String {
+        startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+        return "Abriendo configuración."
+    }
+
+    private fun openBrowser(): String {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+        return if (intent.resolveActivity(packageManager) == null) "No encuentro un navegador."
+        else { startActivity(intent); "Abriendo el navegador." }
+    }
+
+    private fun openDialer(): String {
+        startActivity(Intent(Intent.ACTION_DIAL))
+        return "Abriendo el teléfono para que puedas marcar."
+    }
+
+    private fun speak(message: String) {
+        speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }
 
     override fun onDestroy() {
-        speaker?.stop(); speaker?.shutdown(); speaker = null
+        speaker?.stop()
+        speaker?.shutdown()
+        speaker = null
         super.onDestroy()
     }
 }
