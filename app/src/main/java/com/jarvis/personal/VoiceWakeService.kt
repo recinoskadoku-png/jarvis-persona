@@ -75,6 +75,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var whatsappContactName = ""
     private var whatsappPhone = ""
     private var whatsappMessage = ""
+    private var callStep = 0
     private var windowManager: WindowManager? = null
     private var floatingIndicator: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -204,6 +205,10 @@ class VoiceWakeService : Service(), RecognitionListener {
             updateNotification("Esperando «JARVIS» · reconocimiento rápido sin conexión")
             return
         }
+        if (callStep > 0) {
+            handleCallConversation(text)
+            return
+        }
         if (whatsappStep > 0) {
             handleWhatsAppConversation(original, text)
             return
@@ -224,6 +229,18 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("contesta llamada") || text.contains("responde llamada") || text.contains("responder llamada") -> {
+                say(if (JarvisInCallService.answerCall()) "Contestando la llamada." else "No hay una llamada entrante que pueda contestar.")
+            }
+            text.contains("rechaza llamada") || text.contains("cuelga llamada") || text == "cuelga" || text.contains("termina llamada") -> {
+                say(if (JarvisInCallService.endCall()) "De acuerdo, llamada finalizada." else "No hay una llamada activa para colgar.")
+            }
+            text.startsWith("llama a ") || text.startsWith("llamar a ") || text.startsWith("haz una llamada a ") -> {
+                val contactQuery = text.substringAfterLast(" a ").trim()
+                if (contactQuery.isBlank()) say("Dime el nombre del contacto al que quieres llamar.")
+                else handleCallConversation(contactQuery)
+                statusMessage = "Preparando llamada telefónica"
+            }
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
             (text.contains("whatsapp") || text.contains("mensaje")) &&
@@ -290,6 +307,61 @@ class VoiceWakeService : Service(), RecognitionListener {
         updateNotification(statusMessage)
     }
 
+
+    private fun handleCallConversation(contactQuery: String) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            callStep = 0
+            say("Necesito permiso de contactos. Abre JARVIS y concede ese permiso para buscar a quién llamar.")
+            return
+        }
+        val matches = mutableListOf<Pair<String, String>>()
+        val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(contactQuery))
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        try {
+            contentResolver.query(uri, projection, null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex) ?: continue
+                    val number = cursor.getString(numberIndex) ?: continue
+                    if (matches.none { it.second == number }) matches.add(name to number)
+                }
+            }
+        } catch (_: SecurityException) {
+            callStep = 0
+            say("No tengo permiso para consultar tus contactos.")
+            return
+        }
+        when {
+            matches.isEmpty() -> {
+                callStep = 0
+                say("No encontré ese contacto. Dime su nombre completo.")
+            }
+            matches.size > 1 -> {
+                callStep = 1
+                say("Encontré varios contactos. Dime el nombre y apellido exactos.")
+            }
+            else -> {
+                callStep = 0
+                val (name, phone) = matches.first()
+                if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                    say("Para llamar por voz, abre JARVIS y concede el permiso de llamadas telefónicas.")
+                    return
+                }
+                try {
+                    val callIntent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", phone, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(callIntent)
+                    say("Llamando a $name.")
+                } catch (_: Exception) {
+                    say("No pude iniciar la llamada. Comprueba el permiso de teléfono.")
+                }
+            }
+        }
+    }
 
     private fun openAuthorizedApp(command: String): Boolean {
         val prefix = when {
