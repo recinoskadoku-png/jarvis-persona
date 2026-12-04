@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_description">Permite a JARVIS navegar por la pantalla, pulsar elementos visibles y controlar aplicaciones mediante comandos de voz. El servicio solo funciona después de que tú lo actives en los ajustes de accesibilidad.</string>
+</resources>
