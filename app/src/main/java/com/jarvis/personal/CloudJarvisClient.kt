@@ -51,7 +51,7 @@ object CloudJarvisClient {
         }
     }
 
-    fun speak(context: Context, text: String, voice: String, fallback: () -> Unit) {
+    fun speak(context: Context, text: String, voice: String, fallback: () -> Unit, onFinished: () -> Unit = {}) {
         executor.execute {
             try {
                 require(API_KEY.isNotBlank()) { "Supabase key missing" }
@@ -95,6 +95,7 @@ object CloudJarvisClient {
                         next.setOnCompletionListener {
                             it.release()
                             fileToPlay.delete()
+                            onFinished()
                         }
                         next.setOnErrorListener { mp, _, _ ->
                             mp.release()
