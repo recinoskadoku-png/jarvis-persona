@@ -5,6 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -42,6 +51,9 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var tts: TextToSpeech? = null
     @Volatile private var waitingForCommand = false
     @Volatile private var speaking = false
+    private var windowManager: WindowManager? = null
+    private var floatingIndicator: TextView? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -77,6 +89,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        showFloatingIndicator()
         executor.execute { prepareModelAndListen() }
         return START_STICKY
     }
@@ -165,8 +178,28 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
             text.contains("whatsapp") || text.contains("modo comunicacion") -> {
-                say("Para abrir WhatsApp, toca el botón Abrir WhatsApp en mi notificación.")
-                statusMessage = "Toca «Abrir WhatsApp» para abrir la aplicación"
+                if (Settings.canDrawOverlays(this) && floatingIndicator != null) {
+                    say("Abriendo WhatsApp.")
+                    mainHandler.postDelayed({
+                        try {
+                            val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                            if (launch != null) {
+                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                                startActivity(launch)
+                            } else {
+                                say("No encuentro WhatsApp instalado.")
+                                updateNotification("No encuentro WhatsApp instalado")
+                            }
+                        } catch (_: Exception) {
+                            say("No pude abrir WhatsApp automáticamente. Usa el botón de la notificación.")
+                            updateNotification("No se pudo abrir automáticamente · toca Abrir WhatsApp")
+                        }
+                    }, 350)
+                    statusMessage = "Abriendo WhatsApp por comando de voz"
+                } else {
+                    say("Necesito el permiso del indicador flotante para abrir WhatsApp desde segundo plano.")
+                    statusMessage = "Activa «Mostrar sobre otras aplicaciones» para abrir WhatsApp por voz"
+                }
             }
             text.contains("comienza mi dia") || text.contains("inicia mi dia") -> {
                 val date = java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date())
@@ -176,6 +209,51 @@ class VoiceWakeService : Service(), RecognitionListener {
             else -> say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.")
         }
         updateNotification(statusMessage)
+    }
+
+
+    private fun showFloatingIndicator() {
+        if (!Settings.canDrawOverlays(this) || floatingIndicator != null) return
+        try {
+            val density = resources.displayMetrics.density
+            val bubble = TextView(this).apply {
+                text = "J"
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                contentDescription = "JARVIS está escuchando"
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(35, 105, 190))
+                    setStroke((2 * density).toInt(), Color.WHITE)
+                }
+                elevation = 8 * density
+            }
+            val params = WindowManager.LayoutParams(
+                (48 * density).toInt(),
+                (48 * density).toInt(),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = (12 * density).toInt()
+                y = (150 * density).toInt()
+            }
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+            windowManager?.addView(bubble, params)
+            floatingIndicator = bubble
+        } catch (_: Exception) {
+            floatingIndicator = null
+        }
+    }
+
+    private fun removeFloatingIndicator() {
+        val bubble = floatingIndicator ?: return
+        try { windowManager?.removeView(bubble) } catch (_: Exception) { }
+        floatingIndicator = null
+        windowManager = null
     }
 
     private fun say(message: String) {
@@ -233,6 +311,8 @@ class VoiceWakeService : Service(), RecognitionListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        removeFloatingIndicator()
+        mainHandler.removeCallbacksAndMessages(null)
         speech?.stop()
         speech?.shutdown()
         speech = null
