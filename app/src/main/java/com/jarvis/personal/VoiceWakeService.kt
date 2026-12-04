@@ -257,7 +257,7 @@ class VoiceWakeService : Service(), RecognitionListener {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) { say("No pude abrir los ajustes de accesibilidad.") }
             }
-            text == "atras" || text == "volver atras" || text == "regresa" -> {
+            text == "atras" || text == "volver atras" || text == "vuelve atras" || text == "retrocede" || text == "regresa" -> {
                 say(if (JarvisAccessibilityService.global("back")) "Volviendo atrás." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
             }
             text == "inicio" || text == "ir al inicio" || text == "pantalla principal" -> {
