@@ -102,8 +102,9 @@ class JarvisAccessibilityService : AccessibilityService() {
             val y = height * 0.5f
             val path = Path().apply {
                 when (direction) {
-                    "down" -> { moveTo(x, height * 0.78f); lineTo(x, height * 0.28f) }
-                    "up" -> { moveTo(x, height * 0.28f); lineTo(x, height * 0.78f) }
+                    // La dirección describe el movimiento del dedo, no el desplazamiento del contenido.
+                    "down" -> { moveTo(x, height * 0.28f); lineTo(x, height * 0.78f) }
+                    "up" -> { moveTo(x, height * 0.78f); lineTo(x, height * 0.28f) }
                     "left" -> { moveTo(width * 0.82f, y); lineTo(width * 0.18f, y) }
                     "right" -> { moveTo(width * 0.18f, y); lineTo(width * 0.82f, y) }
                     else -> return false
