@@ -41,7 +41,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
         if (replyAction != null) WhatsAppReplyBridge.remember(replyAction, sender)
 
-        val announcement = "WhatsApp. Mensaje de $sender. $text"
+        val announcement = "Jonathan, tienes un WhatsApp. Mensaje de $sender. $text"
         if (ready) {
             tts?.speak(announcement, TextToSpeech.QUEUE_ADD, null, "wa-${sbn.key}")
         }
