@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
-                                reply = "Puedo abrir WhatsApp, preparar mensajes para tus contactos con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes. También puedo decirte la hora y la fecha."
+                                reply = "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, preparar mensajes con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes."
                                 speak(reply)
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -278,6 +278,14 @@ class MainActivity : ComponentActivity() {
     private fun handleCommand(command: String): String {
         val value = command.lowercase(Locale.ROOT)
         return when {
+            "comienza mi día" in value || "comienza mi dia" in value ||
+                "inicia mi día" in value || "inicia mi dia" in value -> {
+                val time = SimpleDateFormat("h:mm a", Locale("es", "SV")).format(Date())
+                val date = SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(Date())
+                "¡Buenos días! Hoy es $date. Son las $time. Que tengas un excelente día."
+            }
+            "modo comunicación" in value || "modo comunicacion" in value ->
+                openApp("com.whatsapp", "No encuentro WhatsApp.")
             "whatsapp" in value -> openApp("com.whatsapp", "No encuentro WhatsApp.")
             "youtube" in value -> openApp("com.google.android.youtube", "No encuentro YouTube.")
             "cámara" in value || "camara" in value -> openCamera()
@@ -291,7 +299,7 @@ class MainActivity : ComponentActivity() {
             "hola" in value -> "Hola. Aquí estoy, listo para ayudarte."
             "gracias" in value -> "Siempre a tus órdenes."
             "ayuda" in value || "qué puedes hacer" in value || "que puedes hacer" in value ->
-                "Puedo abrir WhatsApp, YouTube, cámara, navegador y ajustes. También puedo decirte la hora y la fecha."
+                "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, abrir YouTube, cámara, navegador y ajustes."
             else -> "Te escuché decir: $command. Todavía estoy ampliando mis funciones."
         }
     }
