@@ -3,6 +3,9 @@ package com.jarvis.personal
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Intent
 import android.speech.tts.TextToSpeech
 import android.os.Bundle
 import java.util.Locale
@@ -33,6 +36,10 @@ class WhatsAppNotificationService : NotificationListenerService() {
 
         if (sender.isBlank() || text.isBlank()) return
         if (text.equals("新消息", ignoreCase = true)) return
+
+        val replyAction = sbn.notification.actions
+            ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
+        if (replyAction != null) WhatsAppReplyBridge.remember(replyAction, sender)
 
         val announcement = "WhatsApp. Mensaje de $sender. $text"
         if (ready) {
