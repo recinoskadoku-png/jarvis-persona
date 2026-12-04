@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
                 } else startService(serviceIntent)
-                reply = "Escucha protegida activada. Di «Jarvis» y esperaré a reconocer tu voz registrada."
+                reply = "Escucha activada. Di «Jarvis»; los filtros de eco y ruido ayudan a limpiar el audio."
             }
 
             val protectedListeningPermissionLauncher = rememberLauncherForActivityResult(
@@ -85,21 +85,6 @@ class MainActivity : ComponentActivity() {
                 else reply = "Necesito permiso del micrófono para activar la escucha protegida."
             }
 
-            val startVoiceEnrollment = {
-                val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
-                    .setAction(VoiceWakeService.ACTION_ENROLL)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
-                } else startService(serviceIntent)
-                reply = "Registro de voz iniciado. Di cinco frases completas y distintas, de unos cuatro segundos cada una, con tu voz natural y cerca del teléfono. No reproduzcas tu voz por altavoz durante el registro."
-            }
-
-            val voiceEnrollmentPermissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                if (granted) startVoiceEnrollment()
-                else reply = "Necesito permiso del micrófono para registrar tu voz."
-            }
 
             val startHandsFreeService = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
@@ -475,18 +460,6 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("ACTIVAR MODO MANOS LIBRES", letterSpacing = 1.sp) }
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        startVoiceEnrollment()
-                                    } else {
-                                        voiceEnrollmentPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(16.dp)
-                            ) { Text("REGISTRAR MI VOZ · SOLO YO", letterSpacing = 0.8.sp) }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
