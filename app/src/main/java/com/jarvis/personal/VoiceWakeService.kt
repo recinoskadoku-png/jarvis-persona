@@ -1,0 +1,238 @@
+package com.jarvis.personal
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.Normalizer
+import java.util.Locale
+import java.util.zip.ZipInputStream
+import java.util.concurrent.Executors
+
+class VoiceWakeService : Service(), RecognitionListener {
+    companion object {
+        const val ACTION_START = "com.jarvis.personal.VOICE_START"
+        const val ACTION_STOP = "com.jarvis.personal.VOICE_STOP"
+        private const val CHANNEL_ID = "jarvis_voice_channel"
+        private const val NOTIFICATION_ID = 3103
+        private const val MODEL_URL = "https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-es-0.42.zip"
+    }
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private var model: Model? = null
+    private var speech: SpeechService? = null
+    private var tts: TextToSpeech? = null
+    @Volatile private var waitingForCommand = false
+    @Volatile private var speaking = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("es", "SV")
+                tts?.setSpeechRate(0.92f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { speaking = true }
+                    override fun onDone(id: String?) {
+                        speaking = false
+                        speech?.setPause(false)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) {
+                        speaking = false
+                        speech?.setPause(false)
+                    }
+                })
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val notification = buildNotification("Preparando reconocimiento de voz…")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        executor.execute { prepareModelAndListen() }
+        return START_STICKY
+    }
+
+    private fun prepareModelAndListen() {
+        try {
+            val modelDir = File(filesDir, "vosk-model-small-es-0.42")
+            if (!File(modelDir, "conf").exists()) downloadAndExtract(modelDir)
+            model = Model(modelDir.absolutePath)
+            val recognizer = Recognizer(model, 16000.0f)
+            speech = SpeechService(recognizer, 16000.0f)
+            speech?.startListening(this)
+            updateNotification("Escuchando «Oye, JARVIS» · reconocimiento sin conexión")
+        } catch (e: Exception) {
+            updateNotification("No se pudo iniciar: " + (e.message ?: "error del modelo"))
+        }
+    }
+
+    private fun downloadAndExtract(destination: File) {
+        val zipFile = File(cacheDir, "vosk-es-model.zip")
+        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) error("Descarga del modelo: HTTP " + connection.responseCode)
+            connection.inputStream.use { input ->
+                FileOutputStream(zipFile).use { output -> input.copyTo(output) }
+            }
+        } finally { connection.disconnect() }
+
+        val temp = File(filesDir, "vosk-model-temp").apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val parts = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
+                val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else parts.firstOrNull().orEmpty()
+                if (relative.isNotBlank()) {
+                    val out = File(temp, relative).canonicalFile
+                    require(out.path.startsWith(temp.canonicalPath + File.separator)) { "Archivo de modelo no válido" }
+                    if (entry.isDirectory) out.mkdirs() else {
+                        out.parentFile?.mkdirs()
+                        FileOutputStream(out).use { zip.copyTo(it) }
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        require(File(temp, "conf").exists()) { "El modelo descargado está incompleto" }
+        destination.deleteRecursively()
+        check(temp.renameTo(destination)) { "No se pudo instalar el modelo" }
+        zipFile.delete()
+    }
+
+    override fun onResult(hypothesis: String?) {
+        val text = parseText(hypothesis) ?: return
+        handleRecognized(text)
+    }
+    override fun onPartialResult(hypothesis: String?) { }
+    override fun onFinalResult(hypothesis: String?) {
+        val text = parseText(hypothesis) ?: return
+        handleRecognized(text)
+    }
+    override fun onError(exception: Exception?) { updateNotification("Error de reconocimiento; revisa el micrófono") }
+    override fun onTimeout() { }
+
+    @Synchronized
+    private fun handleRecognized(original: String) {
+        if (speaking) return
+        val text = normalize(original)
+        if (!waitingForCommand) {
+            if (text.contains("oye jarvis") || text.contains("oi jarvis") || text.contains("hey jarvis")) {
+                waitingForCommand = true
+                say("Aquí estoy. Te escucho.")
+                updateNotification("JARVIS está activo · di tu comando")
+            }
+            return
+        }
+        if (text.isBlank()) return
+        waitingForCommand = false
+        when {
+            text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
+            text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
+            text.contains("whatsapp") || text.contains("modo comunicacion") -> {
+                say("Abriendo WhatsApp.")
+                val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (launch != null) startActivity(launch)
+            }
+            text.contains("comienza mi dia") || text.contains("inicia mi dia") -> {
+                val date = java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date())
+                val time = java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date())
+                say("¡Buenos días! Hoy es " + date + ". Son las " + time + ". Que tengas un excelente día.")
+            }
+            else -> say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.")
+        }
+        updateNotification("Escuchando «Oye, JARVIS» · reconocimiento sin conexión")
+    }
+
+    private fun say(message: String) {
+        speech?.setPause(true)
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+    }
+
+    private fun parseText(json: String?): String? = try {
+        if (json.isNullOrBlank()) null else JSONObject(json).optString("text").takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+            .replace("[^a-z0-9 ]".toRegex(), " ")
+            .replace("\\s+".toRegex(), " ").trim()
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL_ID, "JARVIS manos libres", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val stopIntent = PendingIntent.getService(this, 0,
+            Intent(this, VoiceWakeService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val openIntent = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("JARVIS · manos libres")
+            .setContentText(message)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Detener", stopIntent)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
+        model?.close()
+        model = null
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}
