@@ -104,11 +104,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val callPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (!granted) {
+                    reply = "Sin permiso de llamadas no podré iniciar llamadas telefónicas por voz. El modo manos libres seguirá activo."
+                    speak(reply)
+                }
+                ensureOverlayPermission()
+            }
+
+            val ensureCallPermission = {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                    ensureOverlayPermission()
+                } else {
+                    callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                }
+            }
+
             val contactsHandsFreePermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
-                    ensureOverlayPermission()
+                    ensureCallPermission()
                 } else {
                     reply = "Necesito permiso de contactos para buscar a quién enviar WhatsApp por voz."
                     speak(reply)
@@ -117,7 +135,7 @@ class MainActivity : ComponentActivity() {
 
             val ensureContactsPermission = {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                    ensureOverlayPermission()
+                    ensureCallPermission()
                 } else {
                     contactsHandsFreePermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                 }
