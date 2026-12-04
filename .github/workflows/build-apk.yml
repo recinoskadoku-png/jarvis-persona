@@ -1,7 +1,5 @@
 name: Build JARVIS APK
 # Rebuild after moving the hands-free activation control to the top of the app.
-# Supports manual runs and automatic builds on the JARVIS 3.0 branch.
-# Build trigger refresh after Kotlin scope fix and voice command normalization.
 on:
   workflow_dispatch:
   push:
@@ -20,7 +18,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Set up Gradle
-      - uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
       - name: Build debug APK
