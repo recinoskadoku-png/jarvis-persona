@@ -60,6 +60,52 @@ class JarvisAccessibilityService : AccessibilityService() {
             return false
         }
 
+        fun clickWhatsAppSendButton(): Boolean {
+            val service = active ?: return false
+            val root = service.rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != "com.whatsapp") return false
+
+            fun clean(value: CharSequence?): String = java.text.Normalizer
+                .normalize(value?.toString()?.lowercase(java.util.Locale.ROOT).orEmpty(), java.text.Normalizer.Form.NFD)
+                .replace("\\p{Mn}+".toRegex(), "")
+                .replace("[^a-z0-9 ]".toRegex(), " ")
+                .replace("\\s+".toRegex(), " ").trim()
+
+            var target: AccessibilityNodeInfo? = null
+            var score = 0
+            fun inspect(node: AccessibilityNodeInfo) {
+                val id = node.viewIdResourceName?.lowercase(java.util.Locale.ROOT).orEmpty()
+                val label = clean(node.contentDescription).ifBlank { clean(node.text) }
+                val idMatch = id.endsWith(":id/send") || id.endsWith(":id/send_button") ||
+                    id.endsWith(":id/send_btn") || id.contains("send_message")
+                val labelMatch = label in setOf("enviar", "send", "mandar", "send message", "enviar mensaje")
+                val candidateScore = (if (idMatch) 100 else 0) + (if (labelMatch) 50 else 0) +
+                    (if (node.isClickable) 20 else 0) + (if (node.isEnabled) 10 else 0)
+                if (candidateScore > score) {
+                    score = candidateScore
+                    target = AccessibilityNodeInfo.obtain(node)
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let(::inspect)
+            }
+            inspect(root)
+            if (score == 0) return false
+
+            val bounds = android.graphics.Rect()
+            target?.getBoundsInScreen(bounds)
+            var node = target
+            while (node != null) {
+                if (node.isEnabled && node.isClickable &&
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                node = node.parent
+            }
+            if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+            val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
+                .build()
+            return dispatchWithRetry(service, gesture)
+        }
+
         fun clickVisibleText(text: String): Boolean {
             val service = active ?: return false
             val root = service.rootInActiveWindow ?: return false
