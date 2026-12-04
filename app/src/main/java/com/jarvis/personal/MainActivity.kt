@@ -73,7 +73,17 @@ class MainActivity : ComponentActivity() {
                             whatsappStep = 1
                             reply = "Claro. ¿A qué contacto quieres enviar el WhatsApp? Dime su nombre."
                         } else {
-                            reply = handleCommand(phrase)
+                            val command = phrase.lowercase(Locale.ROOT)
+                            if ("responder" in command && ("mensaje" in command || "whatsapp" in command)) {
+                                if (WhatsAppReplyBridge.hasReplyAction()) {
+                                    whatsappStep = 4
+                                    reply = "Claro. Dime en voz alta la respuesta para ${WhatsAppReplyBridge.sender}."
+                                } else {
+                                    reply = "No encuentro una opción de respuesta disponible en la última notificación de WhatsApp. Abre WhatsApp y vuelve a intentarlo con un mensaje nuevo."
+                                }
+                            } else {
+                                reply = handleCommand(phrase)
+                            }
                         }
                     } else {
                         when (whatsappStep) {
@@ -268,14 +278,6 @@ class MainActivity : ComponentActivity() {
     private fun handleCommand(command: String): String {
         val value = command.lowercase(Locale.ROOT)
         return when {
-            "responder" in value && ("mensaje" in value || "whatsapp" in value) -> {
-                if (WhatsAppReplyBridge.hasReplyAction()) {
-                    whatsappStep = 4
-                    "Claro. Dime en voz alta la respuesta para ${WhatsAppReplyBridge.sender}."
-                } else {
-                    "No encuentro una opción de respuesta disponible en la última notificación de WhatsApp. Abre WhatsApp y vuelve a intentarlo con un mensaje nuevo."
-                }
-            }
             "whatsapp" in value -> openApp("com.whatsapp", "No encuentro WhatsApp.")
             "youtube" in value -> openApp("com.google.android.youtube", "No encuentro YouTube.")
             "cámara" in value || "camara" in value -> openCamera()
