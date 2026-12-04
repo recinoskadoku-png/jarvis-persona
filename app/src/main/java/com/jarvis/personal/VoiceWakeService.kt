@@ -246,6 +246,11 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("lee") && (text.contains("whatsapp") || text.contains("notificacion") || text.contains("mensaje")) -> {
+                val latest = WhatsAppReplyBridge.latestNotification()
+                if (latest == null) say("Todavía no tengo una notificación reciente de WhatsApp. Cuando llegue un mensaje y estén activadas las notificaciones, podré leértelo.")
+                else say("El último WhatsApp de ${latest.first} dice: ${latest.second}")
+            }
             text.contains("whatsapp") &&
                 (text.contains("contesta") || text.contains("responde") || text.contains("responder")) -> {
                 say(if (JarvisAccessibilityService.controlWhatsAppCall(true)) "Contestando la llamada de WhatsApp."
