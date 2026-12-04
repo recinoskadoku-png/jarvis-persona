@@ -74,6 +74,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     @Volatile private var waitingForCommand = false
     @Volatile private var conversationActive = false
     @Volatile private var speaking = false
+    @Volatile private var ttsReady = false
     private var whatsappStep = 0
     private var whatsappContactName = ""
     private var whatsappPhone = ""
@@ -88,6 +89,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         createChannel()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
                 configureNaturalSpanishVoice(tts)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { speaking = true }
@@ -771,6 +773,19 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun say(message: String) {
         speech?.setPause(true)
+
+        // Respuestas operativas breves se dicen localmente: no esperan a Gemini,
+        // Supabase ni a la conexión de datos.
+        if (ttsReady && message.length <= 110) {
+            val result = tts?.speak(
+                message,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "jarvis_fast_reply"
+            ) ?: TextToSpeech.ERROR
+            if (result == TextToSpeech.SUCCESS) return
+        }
+
         val voice = getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
             .getString("voice", "Charon") ?: "Charon"
         CloudJarvisClient.speak(
