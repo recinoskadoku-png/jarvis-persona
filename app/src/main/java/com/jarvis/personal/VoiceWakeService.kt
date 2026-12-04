@@ -298,16 +298,22 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("ajustes rapidos") || text.contains("panel rapido") -> {
                 say(if (JarvisAccessibilityService.global("quick_settings")) "Abriendo los ajustes rápidos." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
             }
-            text.contains("desplazate hacia abajo") || text == "baja la pantalla" || text == "desliza hacia abajo" -> {
-                say(if (JarvisAccessibilityService.scroll(true)) "Desplazando hacia abajo." else "No encontré una lista que pueda desplazar.")
+            text.contains("desplazate hacia abajo") || text == "baja la pantalla" ||
+                text == "desliza hacia abajo" || text == "desliza abajo" || text == "mueve abajo" ||
+                text == "haz un deslizamiento hacia abajo" -> {
+                say(if (JarvisAccessibilityService.swipe("down")) "Deslizando hacia abajo." else "No pude realizar el gesto táctil.")
             }
-            text.contains("desplazate hacia arriba") || text == "sube la pantalla" || text == "desliza hacia arriba" -> {
-                say(if (JarvisAccessibilityService.scroll(false)) "Desplazando hacia arriba." else "No encontré una lista que pueda desplazar.")
+            text.contains("desplazate hacia arriba") || text == "sube la pantalla" ||
+                text == "desliza hacia arriba" || text == "desliza arriba" || text == "mueve arriba" ||
+                text == "haz un deslizamiento hacia arriba" -> {
+                say(if (JarvisAccessibilityService.swipe("up")) "Deslizando hacia arriba." else "No pude realizar el gesto táctil.")
             }
-            text.contains("desliza a la izquierda") || text.contains("desliza hacia la izquierda") -> {
+            text.contains("desliza a la izquierda") || text.contains("desliza hacia la izquierda") ||
+                text == "desliza izquierda" || text == "mueve a la izquierda" || text == "mueve izquierda" -> {
                 say(if (JarvisAccessibilityService.swipe("left")) "Deslizando hacia la izquierda." else "No pude realizar el gesto táctil.")
             }
-            text.contains("desliza a la derecha") || text.contains("desliza hacia la derecha") -> {
+            text.contains("desliza a la derecha") || text.contains("desliza hacia la derecha") ||
+                text == "desliza derecha" || text == "mueve a la derecha" || text == "mueve derecha" -> {
                 say(if (JarvisAccessibilityService.swipe("right")) "Deslizando hacia la derecha." else "No pude realizar el gesto táctil.")
             }
             text.startsWith("pulsa ") || text.startsWith("toca ") ||
