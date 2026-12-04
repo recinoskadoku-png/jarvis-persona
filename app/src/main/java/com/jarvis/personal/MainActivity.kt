@@ -590,7 +590,7 @@ class MainActivity : ComponentActivity() {
     private fun speak(message: String) {
         val voice = getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
             .getString("voice", "Charon") ?: "Charon"
-        CloudJarvisClient.speak(this, message, voice) {
+        CloudJarvisClient.speak(this, message, voice, fallback = {
             speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_fallback")
         }
     }
