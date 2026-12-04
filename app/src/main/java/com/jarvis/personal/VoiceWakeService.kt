@@ -69,7 +69,8 @@ class VoiceWakeService : Service(), RecognitionListener {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("es", "SV")
-                tts?.setSpeechRate(0.92f)
+                tts?.setSpeechRate(0.88f)
+                tts?.setPitch(0.82f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { speaking = true }
                     override fun onDone(id: String?) {
