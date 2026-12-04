@@ -18,6 +18,8 @@ class JarvisInCallService : InCallService() {
         private const val CHANNEL_ID = "jarvis_calls"
         private const val NOTIFICATION_ID = 4201
 
+        fun activeCall(): Call? = currentCall
+
         fun answerCall(): Boolean {
             val call = currentCall ?: return false
             if (call.state != Call.STATE_RINGING) return false
@@ -33,6 +35,8 @@ class JarvisInCallService : InCallService() {
         }
     }
 
+    private var trackedCallback: Call.Callback? = null
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 26) {
@@ -40,7 +44,10 @@ class JarvisInCallService : InCallService() {
                 CHANNEL_ID,
                 "Llamadas de JARVIS",
                 NotificationManager.IMPORTANCE_HIGH
-            )
+            ).apply {
+                description = "Avisos y controles de llamadas telefónicas"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -48,16 +55,19 @@ class JarvisInCallService : InCallService() {
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         currentCall = call
-        call.registerCallback(object : Call.Callback() {
+        val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
                 if (state == Call.STATE_DISCONNECTED) clearCall(call)
                 else showCallNotification(call, state)
             }
-        })
+        }
+        trackedCallback = callback
+        call.registerCallback(callback)
         showCallNotification(call, call.state)
     }
 
     override fun onCallRemoved(call: Call) {
+        trackedCallback?.let { call.unregisterCallback(it) }
         if (currentCall === call) currentCall = null
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         super.onCallRemoved(call)
@@ -70,21 +80,26 @@ class JarvisInCallService : InCallService() {
 
     private fun showCallNotification(call: Call, state: Int) {
         val manager = getSystemService(NotificationManager::class.java)
-        val openApp = PendingIntent.getActivity(
-            this, 10, Intent(this, MainActivity::class.java),
+        val openCall = PendingIntent.getActivity(
+            this, 10, Intent(this, InCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val number = call.details?.handle?.schemeSpecificPart ?: "Llamada telefónica"
+        val ringing = state == Call.STATE_RINGING
+        val active = state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentTitle(if (state == Call.STATE_RINGING) "Llamada entrante" else "Llamada en curso")
+            .setContentTitle(if (ringing) "Llamada entrante" else "Llamada en curso")
             .setContentText(number)
-            .setContentIntent(openApp)
+            .setContentIntent(openCall)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setOngoing(state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(active)
+            .setAutoCancel(false)
 
-        if (state == Call.STATE_RINGING) {
+        if (ringing) {
+            builder.setFullScreenIntent(openCall, true)
             builder.addAction(
                 android.R.drawable.sym_action_call, "Contestar",
                 actionIntent(this, CallActionReceiver.ACTION_ANSWER, 11)
@@ -93,7 +108,7 @@ class JarvisInCallService : InCallService() {
                 android.R.drawable.ic_menu_close_clear_cancel, "Rechazar",
                 actionIntent(this, CallActionReceiver.ACTION_END, 12)
             )
-        } else if (state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING) {
+        } else if (active) {
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel, "Colgar",
                 actionIntent(this, CallActionReceiver.ACTION_END, 12)
