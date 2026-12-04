@@ -579,37 +579,31 @@ class VoiceWakeService : Service(), RecognitionListener {
             say("Reanudando la música.")
             return
         }
-        // Sin una sesión multimedia activa, enviar PLAY no inicia una canción.
-        // Abrimos una búsqueda de mezclas para que el usuario pueda iniciar una pista.
-        try {
-            val musicApp = packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")
-                ?: packageManager.getLaunchIntentForPackage("com.spotify.music")
-            if (musicApp != null) {
-                musicApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                startActivity(musicApp)
-                say("Abriendo tu reproductor. Si no hay una canción seleccionada, elige una y después podré controlarla por voz.")
-            } else {
-                startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://music.youtube.com/search?q=" + Uri.encode("Mix de música")))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                say("Abriendo YouTube Music para elegir música.")
-            }
-        } catch (_: Exception) {
-            say("No pude abrir el reproductor. Comprueba que tengas YouTube Music o Spotify instalado.")
-        }
+        // Sin una sesión activa, buscamos una mezcla y pedimos a Accesibilidad
+        // que abra el primer resultado visible de YouTube Music.
+        openMusicSearch("Mix de música")
     }
 
     private fun openMusicSearch(query: String) {
-        if (query.isBlank()) {
-            playMusic()
-            return
-        }
+        val search = query.ifBlank { "Mix de música" }
         try {
-            val uri = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query))
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            say("Buscando " + query + " en YouTube Music.")
+            val uri = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(search))
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+                .setPackage("com.google.android.apps.youtube.music")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (intent.resolveActivity(packageManager) == null) {
+                say("No encuentro YouTube Music instalado.")
+                return
+            }
+            startActivity(intent)
+            say("Buscando " + search + ". Intentaré iniciar el primer resultado.")
+            mainHandler.postDelayed({
+                val started = JarvisAccessibilityService.playFirstYouTubeMusicResult()
+                if (started) say("Iniciando la reproducción.")
+                else say("Ya abrí los resultados. No pude seleccionar automáticamente una canción; comprueba que Accesibilidad de JARVIS esté activa.")
+            }, 3200)
         } catch (_: Exception) {
-            say("No pude abrir la búsqueda de música.")
+            say("No pude abrir la búsqueda de música en YouTube Music.")
         }
     }
 
