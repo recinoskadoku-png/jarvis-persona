@@ -69,6 +69,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var speech: SpeechService? = null
     private var tts: TextToSpeech? = null
     @Volatile private var waitingForCommand = false
+    @Volatile private var conversationActive = false
     @Volatile private var speaking = false
     private var whatsappStep = 0
     private var whatsappContactName = ""
@@ -176,9 +177,10 @@ class VoiceWakeService : Service(), RecognitionListener {
     override fun onPartialResult(hypothesis: String?) {
         val partial = parsePartialText(hypothesis) ?: return
         val normalized = normalize(partial)
-        if (!waitingForCommand && !speaking &&
+        if (!conversationActive && !waitingForCommand && !speaking &&
             (normalized == "jarvis" || normalized.endsWith(" jarvis"))) {
             waitingForCommand = true
+            conversationActive = true
             say("Te escucho.")
             updateNotification("JARVIS está activo · di tu comando")
         }
@@ -194,15 +196,24 @@ class VoiceWakeService : Service(), RecognitionListener {
     private fun handleRecognized(original: String) {
         if (speaking) return
         var text = normalize(original)
+        if (text in setOf("terminar conversacion", "cerrar conversacion", "finalizar conversacion", "adios jarvis", "hasta luego jarvis", "duerme jarvis")) {
+            conversationActive = false
+            waitingForCommand = false
+            whatsappStep = 0
+            say("De acuerdo. Cierro la conversación y vuelvo a esperar la palabra Jarvis.")
+            updateNotification("Esperando «JARVIS» · reconocimiento rápido sin conexión")
+            return
+        }
         if (whatsappStep > 0) {
             handleWhatsAppConversation(original, text)
             return
         }
-        if (!waitingForCommand) {
+        if (!conversationActive && !waitingForCommand) {
             if (text == "jarvis" || text.endsWith(" jarvis")) {
                 waitingForCommand = true
+                conversationActive = true
                 say("Te escucho.")
-                updateNotification("JARVIS está activo · di tu comando")
+                updateNotification("JARVIS está activo · conversación continua")
             }
             return
         }
