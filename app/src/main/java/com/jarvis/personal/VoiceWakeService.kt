@@ -1049,6 +1049,9 @@ class VoiceWakeService : Service(), RecognitionListener {
     }
 
     private fun say(message: String) {
+        // Bloquea el reconocimiento ANTES de iniciar el audio: onStart de TTS
+        // puede llegar unos milisegundos tarde y el micrófono podría oír a JARVIS.
+        speaking = true
         speech?.setPause(true)
 
         // Respuestas operativas breves se dicen localmente: no esperan a Gemini,
@@ -1070,10 +1073,22 @@ class VoiceWakeService : Service(), RecognitionListener {
             message,
             voice,
             fallback = {
-                tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+                val result = tts?.speak(
+                    message,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "jarvis_wake_reply"
+                ) ?: TextToSpeech.ERROR
+                if (result == TextToSpeech.ERROR) {
+                    speaking = false
+                    speech?.setPause(false)
+                }
             },
             onFinished = {
-                mainHandler.post { speech?.setPause(false) }
+                mainHandler.post {
+                    speaking = false
+                    speech?.setPause(false)
+                }
             }
         )
     }
