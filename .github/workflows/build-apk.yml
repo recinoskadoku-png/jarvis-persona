@@ -1,5 +1,5 @@
 name: Build JARVIS APK
-# Rebuild after moving the hands-free activation control to the top of the app.
+# Build the integrated hands-free layout, microphone service, and offline wake-word support.
 on:
   workflow_dispatch:
   push:
