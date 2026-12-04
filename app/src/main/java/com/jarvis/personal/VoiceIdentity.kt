@@ -69,7 +69,7 @@ object VoiceIdentity {
         return samples.length()
     }
 
-    fun matches(context: Context, vector: FloatArray, threshold: Float = 0.82f): Boolean {
+    fun matches(context: Context, vector: FloatArray, threshold: Float = 0.72f): Boolean {
         if (vector.size < 64 || vector.any { !it.isFinite() }) return false
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PROFILE, null) ?: return false
