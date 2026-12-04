@@ -458,7 +458,19 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun say(message: String) {
         speech?.setPause(true)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+        val voice = getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
+            .getString("voice", "Charon") ?: "Charon"
+        CloudJarvisClient.speak(
+            this,
+            message,
+            voice,
+            fallback = {
+                tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+            },
+            onFinished = {
+                mainHandler.post { speech?.setPause(false) }
+            }
+        )
     }
 
     private fun parseText(json: String?): String? = try {
