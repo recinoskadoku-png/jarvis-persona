@@ -723,11 +723,18 @@ class VoiceWakeService : Service(), RecognitionListener {
                         if (opened) {
                             say("Abriendo el chat y pulsando Enviar si WhatsApp muestra el botón.")
                             mainHandler.postDelayed({
-                                val sent = JarvisAccessibilityService.clickVisibleTextAny(
-                                    arrayOf("Enviar", "Send")
-                                )
-                                say(if (sent) "Listo. Pulsé Enviar en WhatsApp." else "WhatsApp está abierto con el mensaje preparado, pero no pude localizar Enviar. Revísalo y pulsa el botón manualmente.")
-                            }, 1800)
+                                val sent = JarvisAccessibilityService.clickWhatsAppSendButton() ||
+                                    JarvisAccessibilityService.clickVisibleTextAny(arrayOf("Enviar", "Send", "Mandar"))
+                                if (sent) {
+                                    say("Listo. Pulsé Enviar en WhatsApp.")
+                                } else {
+                                    mainHandler.postDelayed({
+                                        val retry = JarvisAccessibilityService.clickWhatsAppSendButton() ||
+                                            JarvisAccessibilityService.clickVisibleTextAny(arrayOf("Enviar", "Send", "Mandar"))
+                                        say(if (retry) "Listo. Pulsé Enviar en WhatsApp." else "El mensaje está preparado, pero WhatsApp no permitió pulsar Enviar. Puedes tocar el botón de envío.")
+                                    }, 900)
+                                }
+                            }, 2600)
                         } else say("No pude preparar el mensaje en WhatsApp.")
                     }
                     resetWhatsAppConversation()
