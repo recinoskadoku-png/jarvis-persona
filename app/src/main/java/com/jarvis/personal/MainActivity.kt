@@ -416,6 +416,20 @@ class MainActivity : ComponentActivity() {
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("ACTIVAR MODO MANOS LIBRES", letterSpacing = 1.sp) }
                             Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    reply = "Abriendo los ajustes de batería. Busca JARVIS y selecciona Sin restricciones para evitar que Android lo detenga en segundo plano."
+                                    speak(reply)
+                                    try {
+                                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                    } catch (_: Exception) {
+                                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("PERMITIR FUNCIONAMIENTO EN SEGUNDO PLANO", letterSpacing = 0.7.sp) }
+                            Spacer(Modifier.height(10.dp))
                             OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                                 Text("APLICACIONES AUTORIZADAS", letterSpacing = 1.sp)
                             }
