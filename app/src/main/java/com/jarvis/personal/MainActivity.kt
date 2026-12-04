@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
                 } else startService(serviceIntent)
-                reply = "Registro de voz iniciado. Di cinco frases distintas con tu voz natural, cerca del teléfono. No reproduzcas tu voz por altavoz durante el registro."
+                reply = "Registro de voz iniciado. Di cinco frases completas y distintas, de unos cuatro segundos cada una, con tu voz natural y cerca del teléfono. No reproduzcas tu voz por altavoz durante el registro."
             }
 
             val voiceEnrollmentPermissionLauncher = rememberLauncherForActivityResult(
