@@ -1,6 +1,7 @@
 package com.jarvis.personal
 
 import android.app.Notification
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -15,6 +16,8 @@ import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
 import android.content.Intent
+import android.media.AudioManager
+import android.view.KeyEvent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -241,6 +244,32 @@ class VoiceWakeService : Service(), RecognitionListener {
                 else handleCallConversation(contactQuery)
                 statusMessage = "Preparando llamada telefónica"
             }
+            text.contains("recuérdame") || text.contains("recuerdame") || text.contains("recordatorio") -> createReminder(original)
+            text.contains("clima") || text.contains("pronostico") || text.contains("pronóstico") || text.contains("tiempo") -> {
+                val city = Regex("(?:en|de) (.+)$").find(text)?.groupValues?.getOrNull(1)?.trim()
+                if (city.isNullOrBlank()) say("Dime la ciudad para consultar el clima.")
+                else fetchWeather(city)
+            }
+            text.contains("pausa musica") || text.contains("pausar musica") || text.contains("deten la musica") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                say("Pausando la música.")
+            }
+            text.contains("siguiente cancion") || text.contains("siguiente canción") || text.contains("pasa la cancion") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_NEXT)
+                say("Siguiente canción.")
+            }
+            text.contains("cancion anterior") || text.contains("canción anterior") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                say("Canción anterior.")
+            }
+            text.contains("reanuda musica") || text.contains("continua musica") || text.contains("reproduce musica") || text.contains("pon musica") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
+                say("Reanudando la música.")
+            }
+            text.startsWith("busca video ") || text.startsWith("pon video ") || text.startsWith("reproduce video ") -> {
+                val query = text.substringAfter("video").trim()
+                openVideoSearch(query)
+            }
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
             (text.contains("whatsapp") || text.contains("mensaje")) &&
@@ -307,6 +336,115 @@ class VoiceWakeService : Service(), RecognitionListener {
         updateNotification(statusMessage)
     }
 
+
+    private fun createReminder(command: String) {
+        val normalized = normalize(command)
+        val match = Regex("(?:a las|las) (\\d{1,2})(?::(\\d{2}))?").find(normalized)
+        if (match == null) {
+            say("Dime la hora con números. Por ejemplo: recuérdame la reunión mañana a las 9.")
+            return
+        }
+        val hour = match.groupValues[1].toInt()
+        val minute = match.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        if (hour !in 0..23 || minute !in 0..59) {
+            say("Esa hora no es válida. Inténtalo de nuevo.")
+            return
+        }
+        val calendar = java.util.Calendar.getInstance()
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, hour)
+        calendar.set(java.util.Calendar.MINUTE, minute)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        if (normalized.contains("manana")) calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        else if (calendar.timeInMillis <= System.currentTimeMillis()) calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        val task = command
+            .replace(Regex("(?i)jarvis[, ]*"), "")
+            .replace(Regex("(?i)recuérdame|recuerdame|pon un recordatorio|recordatorio"), "")
+            .replace(Regex("(?i)mañana|manana|hoy|a las \\d{1,2}(?::\\d{2})?"), "")
+            .trim(' ', ',', '.', 'a')
+            .ifBlank { "Tu recordatorio" }
+        val intent = Intent(this, ReminderReceiver::class.java).putExtra(ReminderReceiver.EXTRA_TEXT, task)
+        val pending = PendingIntent.getBroadcast(
+            this, (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pending)
+        val whenText = java.text.SimpleDateFormat("EEEE d 'de' MMMM 'a las' h:mm a", Locale("es", "SV")).format(calendar.time)
+        say("Listo. Te recordaré " + task + " " + whenText + ".")
+    }
+
+    private fun fetchWeather(city: String) {
+        say("Consultando el clima de " + city + ".")
+        Thread {
+            var forecast: HttpURLConnection? = null
+            try {
+                val encoded = java.net.URLEncoder.encode(city, "UTF-8")
+                val geoConnection = URL("https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=1&language=es&format=json").openConnection() as HttpURLConnection
+                geoConnection.connectTimeout = 8000
+                geoConnection.readTimeout = 8000
+                val geo = geoConnection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                geoConnection.disconnect()
+                val places = geo.optJSONArray("results")
+                if (places == null || places.length() == 0) throw IllegalArgumentException("No encontré esa ciudad.")
+                val place = places.getJSONObject(0)
+                val name = place.optString("name", city)
+                val lat = place.getDouble("latitude")
+                val lon = place.getDouble("longitude")
+                forecast = URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto").openConnection() as HttpURLConnection
+                forecast.connectTimeout = 8000
+                forecast.readTimeout = 8000
+                val data = forecast.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                val current = data.getJSONObject("current")
+                val temp = current.optDouble("temperature_2m")
+                val feels = current.optDouble("apparent_temperature")
+                val humidity = current.optInt("relative_humidity_2m")
+                val code = current.optInt("weather_code")
+                val condition = when (code) {
+                    0 -> "despejado"
+                    1, 2 -> "poco nuboso"
+                    3 -> "nublado"
+                    45, 48 -> "con niebla"
+                    51, 53, 55, 56, 57 -> "con llovizna"
+                    61, 63, 65, 66, 67 -> "con lluvia"
+                    71, 73, 75, 77 -> "con nieve"
+                    80, 81, 82 -> "con chubascos"
+                    95, 96, 99 -> "con tormenta"
+                    else -> "con condiciones variables"
+                }
+                val reply = "En " + name + " está " + condition + ", hay " + temp + " grados y sensación de " + feels + " grados. Humedad: " + humidity + " por ciento."
+                mainHandler.post { say(reply) }
+            } catch (e: Exception) {
+                mainHandler.post { say("No pude consultar el clima de " + city + ". Comprueba tu conexión o el nombre de la ciudad.") }
+            } finally {
+                forecast?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun dispatchMedia(keyCode: Int) {
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        } catch (_: Exception) {
+            say("No pude controlar el reproductor actual.")
+        }
+    }
+
+    private fun openVideoSearch(query: String) {
+        if (query.isBlank()) {
+            say("Dime qué video quieres buscar.")
+            return
+        }
+        try {
+            val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            say("Buscando " + query + " en YouTube.")
+        } catch (_: Exception) {
+            say("No pude abrir YouTube.")
+        }
+    }
 
     private fun handleCallConversation(contactQuery: String) {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
