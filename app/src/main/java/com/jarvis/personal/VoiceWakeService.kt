@@ -281,8 +281,11 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("desliza a la derecha") || text.contains("desliza hacia la derecha") -> {
                 say(if (JarvisAccessibilityService.swipe("right")) "Deslizando hacia la derecha." else "No pude realizar el gesto táctil.")
             }
-            text.startsWith("pulsa ") || text.startsWith("toca ") -> {
-                val label = text.removePrefix("pulsa ").removePrefix("toca ").trim()
+            text.startsWith("pulsa ") || text.startsWith("toca ") ||
+                text.startsWith("presiona ") || text.startsWith("haz clic en ") -> {
+                val label = text.removePrefix("pulsa ").removePrefix("toca ")
+                    .removePrefix("presiona ").removePrefix("haz clic en ")
+                    .removePrefix("el boton ").removePrefix("el botón ").trim()
                 say(if (label.isNotBlank() && JarvisAccessibilityService.clickVisibleText(label)) "Hecho." else "No encontré ese botón o elemento en la pantalla.")
             }
             text.contains("siguiente video") || text.contains("siguiente vídeo") || text.contains("pasa al siguiente video") -> {
