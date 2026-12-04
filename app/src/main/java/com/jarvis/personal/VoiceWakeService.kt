@@ -268,6 +268,16 @@ class VoiceWakeService : Service(), RecognitionListener {
             updateNotification("Esperando «JARVIS» · reconocimiento rápido sin conexión")
             return
         }
+        if (text in setOf("cancela la secuencia", "cancela secuencia", "deten la secuencia", "para la secuencia", "cancelar acciones")) {
+            val hadSequence = sequenceRunning
+            sequenceRunning = false
+            commandSequence.clear()
+            sequenceIndex = 0
+            say(if (hadSequence) "Secuencia cancelada. No ejecutaré los pasos que faltan."
+                else "No hay ninguna secuencia en curso.")
+            updateNotification("Secuencia de acciones detenida")
+            return
+        }
         if (callStep > 0) {
             handleCallConversation(text)
             return
@@ -634,9 +644,13 @@ class VoiceWakeService : Service(), RecognitionListener {
             return
         }
         val step = commandSequence[sequenceIndex++]
+        updateNotification("Secuencia: paso $sequenceIndex de ${commandSequence.size}")
         handleRecognized(step)
-        // Espera a que termine la respuesta de voz antes de ejecutar el siguiente paso.
-        mainHandler.postDelayed({ runNextCommandStep() }, 700)
+        // Da margen a las acciones que abren aplicaciones o inician búsquedas.
+        // Si JARVIS sigue hablando, runNextCommandStep espera antes de continuar.
+        val normalizedStep = normalize(step)
+        val waitMs = if (normalizedStep.contains("musica") || normalizedStep.contains("cancion")) 4200L else 1600L
+        mainHandler.postDelayed({ runNextCommandStep() }, waitMs)
     }
 
     private fun setAlarm(command: String) {
