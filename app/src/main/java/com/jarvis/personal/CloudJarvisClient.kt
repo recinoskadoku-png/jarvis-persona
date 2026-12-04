@@ -14,6 +14,7 @@ import java.util.concurrent.Executors
 object CloudJarvisClient {
     private const val VOICE_PREFS = "jarvis_voice_settings"
     private const val VOICE_VOLUME_KEY = "voice_volume_percent"
+    @Volatile private var activeVoicePlayer: MediaPlayer? = null
 
     fun voiceVolumePercent(context: Context): Int =
         context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
@@ -25,6 +26,8 @@ object CloudJarvisClient {
         val safe = percent.coerceIn(0, 100)
         context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
             .edit().putInt(VOICE_VOLUME_KEY, safe).apply()
+        val gain = safe / 100f
+        try { activeVoicePlayer?.setVolume(gain, gain) } catch (_: Exception) { }
         return safe
     }
 
@@ -111,16 +114,19 @@ object CloudJarvisClient {
                         val next = MediaPlayer()
                         next.setDataSource(fileToPlay.absolutePath)
                         next.setOnPreparedListener { player ->
+                            activeVoicePlayer = player
                             val gain = voiceVolume(context)
                             player.setVolume(gain, gain)
                             player.start()
                         }
                         next.setOnCompletionListener {
+                            if (activeVoicePlayer === it) activeVoicePlayer = null
                             it.release()
                             fileToPlay.delete()
                             onFinished()
                         }
                         next.setOnErrorListener { mp, _, _ ->
+                            if (activeVoicePlayer === mp) activeVoicePlayer = null
                             mp.release()
                             fileToPlay.delete()
                             fallback()
