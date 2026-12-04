@@ -275,6 +275,12 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("desplazate hacia arriba") || text == "sube la pantalla" || text == "desliza hacia arriba" -> {
                 say(if (JarvisAccessibilityService.scroll(false)) "Desplazando hacia arriba." else "No encontré una lista que pueda desplazar.")
             }
+            text.contains("desliza a la izquierda") || text.contains("desliza hacia la izquierda") -> {
+                say(if (JarvisAccessibilityService.swipe("left")) "Deslizando hacia la izquierda." else "No pude realizar el gesto táctil.")
+            }
+            text.contains("desliza a la derecha") || text.contains("desliza hacia la derecha") -> {
+                say(if (JarvisAccessibilityService.swipe("right")) "Deslizando hacia la derecha." else "No pude realizar el gesto táctil.")
+            }
             text.startsWith("pulsa ") || text.startsWith("toca ") -> {
                 val label = text.removePrefix("pulsa ").removePrefix("toca ").trim()
                 say(if (label.isNotBlank() && JarvisAccessibilityService.clickVisibleText(label)) "Hecho." else "No encontré ese botón o elemento en la pantalla.")
