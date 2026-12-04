@@ -7,7 +7,7 @@ import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
 
 object CloudJarvisClient {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor()\n    @Volatile private var cachedToken: String? = null
     private const val BASE_URL = BuildConfig.SUPABASE_URL
     private const val API_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
 
@@ -38,7 +38,7 @@ object CloudJarvisClient {
         }
     }
 
-    private fun anonymousSession(): String {
+    private fun anonymousSession(): String {\n        cachedToken?.let { return it }
         val connection = (URL("$BASE_URL/auth/v1/signup").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
