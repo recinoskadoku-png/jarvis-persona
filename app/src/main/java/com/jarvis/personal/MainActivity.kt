@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -276,15 +277,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleCommand(command: String): String {
-        val value = command.lowercase(Locale.ROOT)
+        // Normaliza acentos y signos para tolerar variaciones del reconocimiento de voz.
+        val value = Normalizer.normalize(command.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+            .replace("[^a-z0-9 ]".toRegex(), " ")
+            .replace("\\s+".toRegex(), " ")
+            .trim()
         return when {
-            "comienza mi día" in value || "comienza mi dia" in value ||
-                "inicia mi día" in value || "inicia mi dia" in value -> {
+            listOf(
+                "comienza mi dia", "comienza el dia", "inicia mi dia", "inicia el dia",
+                "comenzar mi dia", "iniciar mi dia", "empieza mi dia", "empiece mi dia",
+                "quiero comenzar mi dia", "quiero iniciar mi dia", "buenos dias"
+            ).any { it in value } -> {
                 val time = SimpleDateFormat("h:mm a", Locale("es", "SV")).format(Date())
                 val date = SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(Date())
                 "¡Buenos días! Hoy es $date. Son las $time. Que tengas un excelente día."
             }
-            "modo comunicación" in value || "modo comunicacion" in value ->
+            "modo comunicacion" in value || "abre whatsapp" in value ->
                 openApp("com.whatsapp", "No encuentro WhatsApp.")
             "whatsapp" in value -> openApp("com.whatsapp", "No encuentro WhatsApp.")
             "youtube" in value -> openApp("com.google.android.youtube", "No encuentro YouTube.")
