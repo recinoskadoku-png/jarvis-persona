@@ -84,11 +84,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val handsFreePermissionLauncher = rememberLauncherForActivityResult(
+            val contactsHandsFreePermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
                     ensureOverlayPermission()
+                } else {
+                    reply = "Necesito permiso de contactos para buscar a quién enviar WhatsApp por voz."
+                    speak(reply)
+                }
+            }
+
+            val ensureContactsPermission = {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                    ensureOverlayPermission()
+                } else {
+                    contactsHandsFreePermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                }
+            }
+
+            val handsFreePermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    ensureContactsPermission()
                 } else {
                     reply = "Necesito permiso del micrófono para activar el modo manos libres."
                     speak(reply)
@@ -236,7 +255,7 @@ class MainActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    ensureOverlayPermission()
+                                    ensureContactsPermission()
                                 } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             modifier = Modifier.fillMaxWidth()
