@@ -55,17 +55,14 @@ class JarvisAccessibilityService : AccessibilityService() {
                 for (i in 0 until node.childCount) node.getChild(i)?.let(::inspect)
             }
             inspect(root)
+            val bounds = android.graphics.Rect()
+            best?.getBoundsInScreen(bounds)
             var node = best
             while (node != null) {
                 if (node.isEnabled && node.isClickable &&
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-                val parent = node.parent
-                node.recycle()
-                node = parent
+                node = node.parent
             }
-            val bounds = android.graphics.Rect()
-            best?.getBoundsInScreen(bounds)
-            best?.recycle()
             if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
             val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
             val gesture = GestureDescription.Builder()
