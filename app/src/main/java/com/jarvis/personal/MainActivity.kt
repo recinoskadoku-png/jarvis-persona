@@ -46,9 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         speaker = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                speaker?.language = Locale("es", "SV")
-                speaker?.setSpeechRate(0.88f)
-                speaker?.setPitch(0.82f)
+                configureNaturalSpanishVoice(speaker)
             }
         }
 
@@ -520,7 +518,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speak(message: String) {
-        speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        speaker?.speak("Jonathan, $message", TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }
 
     override fun onDestroy() {
