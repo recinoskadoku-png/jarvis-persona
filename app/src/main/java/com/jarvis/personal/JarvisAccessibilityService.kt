@@ -106,6 +106,55 @@ class JarvisAccessibilityService : AccessibilityService() {
             return dispatchWithRetry(service, gesture)
         }
 
+        fun controlWhatsAppCall(answer: Boolean): Boolean {
+            val service = active ?: return false
+            val root = service.rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != "com.whatsapp" &&
+                root.packageName?.toString() != "com.whatsapp.w4b") return false
+
+            fun clean(value: CharSequence?): String = java.text.Normalizer
+                .normalize(value?.toString()?.lowercase(java.util.Locale.ROOT).orEmpty(), java.text.Normalizer.Form.NFD)
+                .replace("\\p{Mn}+".toRegex(), "")
+                .replace("[^a-z0-9 ]".toRegex(), " ")
+                .replace("\\s+".toRegex(), " ").trim()
+
+            val labels = if (answer) setOf("contestar", "responder", "aceptar", "answer", "accept", "unirse")
+                else setOf("colgar", "finalizar llamada", "terminar llamada", "end call", "hang up", "finalizar")
+            val idHints = if (answer) listOf("answer", "accept", "incoming_call")
+                else listOf("hangup", "hang_up", "end_call", "endcall")
+            var target: AccessibilityNodeInfo? = null
+            var bestScore = 0
+            fun inspect(node: AccessibilityNodeInfo) {
+                val id = node.viewIdResourceName?.lowercase(java.util.Locale.ROOT).orEmpty()
+                val label = clean(node.contentDescription).ifBlank { clean(node.text) }
+                val idMatch = idHints.any { id.contains(it) }
+                val labelMatch = labels.any { label == it || label.contains(it) }
+                val score = (if (idMatch) 100 else 0) + (if (labelMatch) 60 else 0) +
+                    (if (node.isClickable) 20 else 0) + (if (node.isEnabled) 10 else 0)
+                if (score > bestScore) {
+                    bestScore = score
+                    target = AccessibilityNodeInfo.obtain(node)
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let(::inspect)
+            }
+            inspect(root)
+            if (bestScore == 0) return false
+            val bounds = android.graphics.Rect()
+            target?.getBoundsInScreen(bounds)
+            var node = target
+            while (node != null) {
+                if (node.isEnabled && node.isClickable &&
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                node = node.parent
+            }
+            if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+            val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
+                .build()
+            return dispatchWithRetry(service, gesture)
+        }
+
         fun clickVisibleText(text: String): Boolean {
             val service = active ?: return false
             val root = service.rootInActiveWindow ?: return false
