@@ -25,6 +25,13 @@ object OfflineCommandInterpreter {
         Regex("^(?:quiero abrir|me gustaria abrir|entrar a|ir a|abreme|inicia|iniciar|abrir|abre) (?:la app de |la aplicacion de |la aplicacion |app )?(.+)$")
             .find(polite)?.let { return "abre la aplicacion " + it.groupValues[1].trim() }
 
+        // Alarmas y llamadas, ejecutadas mediante las APIs locales de Android.
+        if (polite.startsWith("despiertame ") || polite.startsWith("levantame ") ||
+            polite.startsWith("quiero despertarme ") || polite.startsWith("ponme una alarma ")) {
+            val time = Regex("(?:a las|para las) .+$").find(polite)?.value.orEmpty()
+            if (time.isNotBlank()) return "programa una alarma " + time
+        }
+
         // Música y reproducción: conserva el nombre solicitado como búsqueda.
         Regex("^(?:ponme|pon|reproduce|busca|quiero escuchar|me gustaria escuchar|pon a sonar) (.+)$")
             .find(polite)?.let { match ->
@@ -82,12 +89,6 @@ object OfflineCommandInterpreter {
             }
         }
 
-        // Alarmas y llamadas, ejecutadas mediante las APIs locales de Android.
-        if (polite.startsWith("despiertame ") || polite.startsWith("levantame ") ||
-            polite.startsWith("quiero despertarme ") || polite.startsWith("ponme una alarma ")) {
-            val time = Regex("(?:a las|para las) .+$").find(polite)?.value.orEmpty()
-            if (time.isNotBlank()) return "programa una alarma " + time
-        }
         Regex("^(?:quiero llamar|llama|llamar|comunicate|marca) (?:por telefono )?(?:a )?(.+)$")
             .find(polite)?.let { return "llama a " + it.groupValues[1].trim() }
 
