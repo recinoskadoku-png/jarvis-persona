@@ -166,6 +166,20 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 reply = handleCommand(phrase)
+                                if (reply.startsWith("Te escuché decir:")) {
+                                    reply = "Déjame pensar un momento."
+                                    CloudJarvisClient.ask(phrase) { cloudReply ->
+                                        runOnUiThread {
+                                            if (!cloudReply.isNullOrBlank()) {
+                                                reply = cloudReply
+                                                speak(cloudReply)
+                                            } else {
+                                                reply = "No pude conectar con mi cerebro en la nube. Puedo seguir ayudándote con mis funciones locales."
+                                                speak(reply)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else {
