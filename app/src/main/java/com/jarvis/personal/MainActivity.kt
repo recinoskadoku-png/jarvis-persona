@@ -120,6 +120,28 @@ class MainActivity : ComponentActivity() {
                                     else -> reply = "Por favor, di sí para abrir WhatsApp o no para cancelar."
                                 }
                             }
+                            4 -> {
+                                messageText = phrase.trim()
+                                whatsappStep = 5
+                                reply = "Quieres responder a ${WhatsAppReplyBridge.sender}: $messageText. ¿Confirmas que envíe la respuesta? Di sí o no."
+                            }
+                            5 -> {
+                                val answer = phrase.lowercase(Locale.ROOT).trim()
+                                when {
+                                    answer == "sí" || answer == "si" || "confirmo" in answer || "envíala" in answer || "enviala" in answer || "envíalo" in answer || "envialo" in answer -> {
+                                        val sent = WhatsAppReplyBridge.sendReply(this@MainActivity, messageText)
+                                        reply = if (sent) "Respuesta enviada a ${WhatsAppReplyBridge.sender}." else "No pude enviar la respuesta. Abre WhatsApp y responde desde allí."
+                                        whatsappStep = 0
+                                        messageText = ""
+                                    }
+                                    answer == "no" || "cancelar" in answer -> {
+                                        whatsappStep = 0
+                                        messageText = ""
+                                        reply = "De acuerdo. Cancelé la respuesta."
+                                    }
+                                    else -> reply = "Por favor, di sí para enviar la respuesta o no para cancelar."
+                                }
+                            }
                         }
                     }
                     speak(reply)
@@ -246,6 +268,14 @@ class MainActivity : ComponentActivity() {
     private fun handleCommand(command: String): String {
         val value = command.lowercase(Locale.ROOT)
         return when {
+            "responder" in value && ("mensaje" in value || "whatsapp" in value) -> {
+                if (WhatsAppReplyBridge.hasReplyAction()) {
+                    whatsappStep = 4
+                    "Claro. Dime en voz alta la respuesta para ${WhatsAppReplyBridge.sender}."
+                } else {
+                    "No encuentro una opción de respuesta disponible en la última notificación de WhatsApp. Abre WhatsApp y vuelve a intentarlo con un mensaje nuevo."
+                }
+            }
             "whatsapp" in value -> openApp("com.whatsapp", "No encuentro WhatsApp.")
             "youtube" in value -> openApp("com.google.android.youtube", "No encuentro YouTube.")
             "cámara" in value || "camara" in value -> openCamera()
