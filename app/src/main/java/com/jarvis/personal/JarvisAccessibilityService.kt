@@ -53,6 +53,13 @@ class JarvisAccessibilityService : AccessibilityService() {
             return service.performGlobalAction(globalAction)
         }
 
+        fun clickVisibleTextAny(labels: Array<String>): Boolean {
+            for (label in labels) {
+                if (clickVisibleText(label)) return true
+            }
+            return false
+        }
+
         fun clickVisibleText(text: String): Boolean {
             val service = active ?: return false
             val root = service.rootInActiveWindow ?: return false
