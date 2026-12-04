@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.provider.AlarmClock
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
@@ -315,6 +316,9 @@ class VoiceWakeService : Service(), RecognitionListener {
                 else handleCallConversation(contactQuery)
                 statusMessage = "Preparando llamada telefónica"
             }
+            (text.startsWith("programa una alarma") || text.startsWith("pon una alarma") ||
+                text.startsWith("establece una alarma") || text.startsWith("crea una alarma") ||
+                text.startsWith("alarma para") || text.startsWith("alarma a las")) -> setAlarm(original)
             text.contains("recuérdame") || text.contains("recuerdame") || text.contains("recordatorio") -> createReminder(original)
             text.contains("clima") || text.contains("pronostico") || text.contains("pronóstico") || text.contains("tiempo") -> {
                 val city = Regex("(?:en|de) (.+)$").find(text)?.groupValues?.getOrNull(1)?.trim()
@@ -397,11 +401,22 @@ class VoiceWakeService : Service(), RecognitionListener {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PAUSE)
                 say("Pausando la reproducción.")
             }
+            text.startsWith("reproduce musica de ") || text.startsWith("pon musica de ") ||
+                text.startsWith("busca musica ") || text.startsWith("reproduce la cancion ") ||
+                text.startsWith("pon la cancion ") -> {
+                val query = text.substringAfter("musica de ", "")
+                    .ifBlank { text.substringAfter("busca musica ", "") }
+                    .ifBlank { text.substringAfter("la cancion ", "") }
+                openMusicSearch(query)
+            }
             text.contains("reanuda video") || text.contains("continua video") || text.contains("continúa video") ||
-                text.contains("reproduce video") || text.contains("reanuda musica") || text.contains("continua musica") ||
-                text.contains("reproduce musica") || text.contains("pon musica") -> {
+                text.contains("reproduce video") -> {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
-                say("Reanudando la reproducción.")
+                say("Reanudando el video.")
+            }
+            text.contains("reanuda musica") || text.contains("continua musica") ||
+                text.contains("reproduce musica") || text.contains("pon musica") || text == "musica" -> {
+                playMusic()
             }
             text.contains("adelanta") || text.contains("avanza el video") || text.contains("avanza el vídeo") -> {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
@@ -506,6 +521,82 @@ class VoiceWakeService : Service(), RecognitionListener {
         updateNotification(statusMessage)
     }
 
+
+    private fun setAlarm(command: String) {
+        val normalized = normalize(command)
+        val match = Regex("(?:a las|para las|alarma las)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
+        if (match == null) {
+            say("Dime la hora. Por ejemplo: programa una alarma para las 6 de la mañana.")
+            return
+        }
+        var hour = match.groupValues[1].toIntOrNull() ?: -1
+        val minute = match.groupValues[2].toIntOrNull() ?: 0
+        val period = match.groupValues[3]
+        if (period == "pm" || period == "de la tarde" || period == "de la noche") {
+            if (hour in 1..11) hour += 12
+        } else if (period == "am" || period == "de la manana" || period == "de la madrugada") {
+            if (hour == 12) hour = 0
+        }
+        if (hour !in 0..23 || minute !in 0..59) {
+            say("Esa hora no es válida. Inténtalo de nuevo.")
+            return
+        }
+        try {
+            val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Alarma de JARVIS")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (alarmIntent.resolveActivity(packageManager) == null) {
+                say("No encuentro una aplicación de reloj compatible para programar la alarma.")
+                return
+            }
+            startActivity(alarmIntent)
+            say("Listo. Envié al reloj la alarma para las " + String.format(Locale("es", "SV"), "%02d:%02d", hour, minute) + ".")
+        } catch (_: Exception) {
+            say("No pude abrir el reloj para programar la alarma.")
+        }
+    }
+
+    private fun playMusic() {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        if (audio.isMusicActive) {
+            dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
+            say("Reanudando la música.")
+            return
+        }
+        val apps = listOf("com.google.android.apps.youtube.music", "com.spotify.music", "com.google.android.youtube")
+        val launch = apps.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            startActivity(launch)
+            mainHandler.postDelayed({ dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY) }, 1800L)
+            say("Abriendo tu reproductor de música.")
+        } else {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                say("Abriendo YouTube Music.")
+            } catch (_: Exception) {
+                say("No encuentro una aplicación para reproducir música.")
+            }
+        }
+    }
+
+    private fun openMusicSearch(query: String) {
+        if (query.isBlank()) {
+            playMusic()
+            return
+        }
+        try {
+            val uri = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query))
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            say("Buscando " + query + " en YouTube Music.")
+        } catch (_: Exception) {
+            say("No pude abrir la búsqueda de música.")
+        }
+    }
 
     private fun createReminder(command: String) {
         val normalized = normalize(command)
