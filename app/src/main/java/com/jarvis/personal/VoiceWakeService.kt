@@ -68,9 +68,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         createChannel()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("es", "SV")
-                tts?.setSpeechRate(0.88f)
-                tts?.setPitch(0.82f)
+                configureNaturalSpanishVoice(tts)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { speaking = true }
                     override fun onDone(id: String?) {
@@ -418,7 +416,7 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun say(message: String) {
         speech?.setPause(true)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+        tts?.speak("Jonathan, $message", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
     }
 
     private fun parseText(json: String?): String? = try {
