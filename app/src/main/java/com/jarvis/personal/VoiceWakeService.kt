@@ -280,12 +280,15 @@ class VoiceWakeService : Service(), RecognitionListener {
                 say(if (label.isNotBlank() && JarvisAccessibilityService.clickVisibleText(label)) "Hecho." else "No encontré ese botón o elemento en la pantalla.")
             }
             text.contains("siguiente video") || text.contains("siguiente vídeo") || text.contains("pasa al siguiente video") -> {
-                dispatchMedia(KeyEvent.KEYCODE_MEDIA_NEXT)
-                if (!JarvisAccessibilityService.clickVisibleText("Siguiente")) { /* El reproductor puede gestionar la tecla multimedia. */ }
+                if (!JarvisAccessibilityService.clickVisibleText("Siguiente")) {
+                    dispatchMedia(KeyEvent.KEYCODE_MEDIA_NEXT)
+                }
                 say("Pasando al siguiente video, si la aplicación lo permite.")
             }
             text.contains("video anterior") || text.contains("vídeo anterior") || text.contains("vuelve al video anterior") -> {
-                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                if (!JarvisAccessibilityService.clickVisibleText("Anterior")) {
+                    dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                }
                 say("Volviendo al video anterior, si la aplicación lo permite.")
             }
             text.contains("pausa video") || text.contains("pausa el video") || text.contains("pausar video") ||
