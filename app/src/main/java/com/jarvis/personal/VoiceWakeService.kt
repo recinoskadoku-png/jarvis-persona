@@ -124,7 +124,7 @@ class VoiceWakeService : Service(), RecognitionListener {
             val recognizer = Recognizer(model, 16000.0f)
             speech = SpeechService(recognizer, 16000.0f)
             speech?.startListening(this)
-            updateNotification("Escuchando «Oye, JARVIS» · reconocimiento sin conexión")
+            updateNotification("Escuchando «JARVIS» · reconocimiento rápido sin conexión")
         } catch (e: Exception) {
             updateNotification("No se pudo iniciar: " + (e.message ?: "error del modelo"))
         }
@@ -173,7 +173,16 @@ class VoiceWakeService : Service(), RecognitionListener {
         val text = parseText(hypothesis) ?: return
         handleRecognized(text)
     }
-    override fun onPartialResult(hypothesis: String?) { }
+    override fun onPartialResult(hypothesis: String?) {
+        val partial = parsePartialText(hypothesis) ?: return
+        val normalized = normalize(partial)
+        if (!waitingForCommand && !speaking &&
+            (normalized == "jarvis" || normalized.endsWith(" jarvis"))) {
+            waitingForCommand = true
+            say("Aquí estoy. Te escucho.")
+            updateNotification("JARVIS está activo · di tu comando")
+        }
+    }
     override fun onFinalResult(hypothesis: String?) {
         val text = parseText(hypothesis) ?: return
         handleRecognized(text)
@@ -184,22 +193,25 @@ class VoiceWakeService : Service(), RecognitionListener {
     @Synchronized
     private fun handleRecognized(original: String) {
         if (speaking) return
-        val text = normalize(original)
+        var text = normalize(original)
         if (whatsappStep > 0) {
             handleWhatsAppConversation(original, text)
             return
         }
         if (!waitingForCommand) {
-            if (text.contains("oye jarvis") || text.contains("oi jarvis") || text.contains("hey jarvis")) {
+            if (text == "jarvis" || text.endsWith(" jarvis")) {
                 waitingForCommand = true
                 say("Aquí estoy. Te escucho.")
                 updateNotification("JARVIS está activo · di tu comando")
             }
             return
         }
+        // El resultado final puede repetir la palabra que ya activó la escucha parcial.
+        if (text == "jarvis") return
+        if (text.startsWith("jarvis ")) text = text.removePrefix("jarvis ").trim()
         if (text.isBlank()) return
         waitingForCommand = false
-        var statusMessage = "Escuchando «Oye, JARVIS» · reconocimiento sin conexión"
+        var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
@@ -332,7 +344,7 @@ class VoiceWakeService : Service(), RecognitionListener {
                 else -> say("Di sí, autorizo, para enviarlo, o no para cancelar.")
             }
         }
-        updateNotification(if (whatsappStep == 0) "Escuchando «Oye, JARVIS» · reconocimiento sin conexión" else "JARVIS está preparando un WhatsApp")
+        updateNotification(if (whatsappStep == 0) "Escuchando «JARVIS» · reconocimiento rápido sin conexión" else "JARVIS está preparando un WhatsApp")
     }
 
     private fun resolveWhatsAppContact(query: String) {
@@ -436,6 +448,10 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun parseText(json: String?): String? = try {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("text").takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun parsePartialText(json: String?): String? = try {
+        if (json.isNullOrBlank()) null else JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
 
     private fun normalize(value: String): String =
