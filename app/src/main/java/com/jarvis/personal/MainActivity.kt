@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
             var selectedVoice by remember {
                 mutableStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getString("voice", "Charon") ?: "Charon")
             }
+            var jarvisVoiceVolume by remember {
+                mutableIntStateOf(CloudJarvisClient.voiceVolumePercent(this))
+            }
             val installedApps = remember { getLaunchableApps() }
             var authorizedPackages by remember {
                 mutableStateOf(getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
@@ -514,6 +517,29 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("ELEGIR VOZ GEMINI · $selectedVoice") }
+                            Spacer(Modifier.height(14.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5535D9FF), RoundedCornerShape(16.dp)),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xCC0A1A2A))
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("VOLUMEN PROPIO DE JARVIS", color = Color(0xFF35D9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        Text("$jarvisVoiceVolume%", color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                    Slider(
+                                        value = jarvisVoiceVolume.toFloat(),
+                                        onValueChange = { value ->
+                                            jarvisVoiceVolume = value.toInt()
+                                            CloudJarvisClient.setVoiceVolume(this@MainActivity, jarvisVoiceVolume)
+                                        },
+                                        valueRange = 0f..100f
+                                    )
+                                    Text("Solo cambia la voz de JARVIS; no modifica el volumen multimedia.", color = Color(0xFFB5D4E3), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
@@ -684,7 +710,9 @@ class MainActivity : ComponentActivity() {
             message,
             voice,
             fallback = {
-                speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_fallback")
+                speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, android.os.Bundle().apply {
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@MainActivity))
+            }, "jarvis_fallback")
             }
         )
     }
