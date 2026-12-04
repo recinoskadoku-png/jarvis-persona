@@ -179,7 +179,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         if (!waitingForCommand && !speaking &&
             (normalized == "jarvis" || normalized.endsWith(" jarvis"))) {
             waitingForCommand = true
-            say("Aquí estoy. Te escucho.")
+            say("Te escucho.")
             updateNotification("JARVIS está activo · di tu comando")
         }
     }
@@ -443,7 +443,7 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun say(message: String) {
         speech?.setPause(true)
-        tts?.speak("Jonathan, $message", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_reply")
     }
 
     private fun parseText(json: String?): String? = try {
