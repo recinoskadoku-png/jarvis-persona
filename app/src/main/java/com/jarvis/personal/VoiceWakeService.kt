@@ -132,6 +132,9 @@ class VoiceWakeService : Service(), RecognitionListener {
             if (!File(modelDir, "conf").exists()) downloadAndExtract(modelDir)
             model = Model(modelDir.absolutePath)
             val recognizer = Recognizer(model, 16000.0f)
+            // Espera un poco más de silencio antes de cerrar una frase: evita cortar
+            // comandos largos cuando el usuario hace pausas naturales al hablar.
+            recognizer.setEndpointerMode(2) // LONG
             speech = SpeechService(recognizer, 16000.0f)
             speech?.startListening(this)
             updateNotification("Escuchando «JARVIS» · reconocimiento rápido sin conexión")
