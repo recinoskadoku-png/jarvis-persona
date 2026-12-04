@@ -47,7 +47,8 @@ class MainActivity : ComponentActivity() {
         speaker = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 speaker?.language = Locale("es", "SV")
-                speaker?.setSpeechRate(0.92f)
+                speaker?.setSpeechRate(0.88f)
+                speaker?.setPitch(0.82f)
             }
         }
 
