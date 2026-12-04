@@ -59,6 +59,10 @@ class MainActivity : ComponentActivity() {
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
             var showAuthorizedApps by remember { mutableStateOf(false) }
+            var showVoicePicker by remember { mutableStateOf(false) }
+            var selectedVoice by remember {
+                mutableStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getString("voice", "Charon") ?: "Charon")
+            }
             val installedApps = remember { getLaunchableApps() }
             var authorizedPackages by remember {
                 mutableStateOf(getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
@@ -319,6 +323,52 @@ class MainActivity : ComponentActivity() {
                                     dismissButton = { TextButton(onClick = { showAuthorizedApps = false }) { Text("CERRAR") } }
                                 )
                             }
+                            if (showVoicePicker) {
+                                val voices = listOf(
+                                    "Charon" to "Grave y clara · informativa",
+                                    "Alnilam" to "Firme · estilo asistente",
+                                    "Algenib" to "Grave y áspera",
+                                    "Algieba" to "Suave y fluida",
+                                    "Puck" to "Animada y expresiva",
+                                    "Orus" to "Firme y segura"
+                                )
+                                AlertDialog(
+                                    onDismissRequest = { showVoicePicker = false },
+                                    title = { Text("Voces Gemini para JARVIS") },
+                                    text = {
+                                        Column {
+                                            Text("Selecciona una voz masculina. La escucharás al probarla.")
+                                            Spacer(Modifier.height(8.dp))
+                                            voices.forEach { (voice, description) ->
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    RadioButton(
+                                                        selected = selectedVoice == voice,
+                                                        onClick = { selectedVoice = voice }
+                                                    )
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(voice, fontWeight = FontWeight.Bold)
+                                                        Text(description, style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
+                                                .edit().putString("voice", selectedVoice).apply()
+                                            showVoicePicker = false
+                                            speak("Voz $selectedVoice activada. ¿Qué te parece mi nueva voz?")
+                                        }) { Text("GUARDAR Y PROBAR") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showVoicePicker = false }) { Text("CERRAR") }
+                                    }
+                                )
+                            }
                             Text("STARK INDUSTRIES", color = Color(0xFF6A9DB8), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
                             Spacer(Modifier.height(5.dp))
                             Text("J.A.R.V.I.S.", color = Color(0xFFE4F9FF), fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 6.sp)
@@ -369,6 +419,12 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                                 Text("APLICACIONES AUTORIZADAS", letterSpacing = 1.sp)
                             }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { showVoicePicker = true },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("ELEGIR VOZ GEMINI · $selectedVoice") }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
@@ -532,7 +588,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speak(message: String) {
-        speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        val voice = getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
+            .getString("voice", "Charon") ?: "Charon"
+        CloudJarvisClient.speak(this, message, voice) {
+            speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_fallback")
+        }
     }
 
     override fun onDestroy() {
