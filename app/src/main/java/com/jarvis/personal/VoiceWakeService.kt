@@ -232,11 +232,58 @@ class VoiceWakeService : Service(), RecognitionListener {
                 val time = java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date())
                 say("¡Buenos días! Hoy es " + date + ". Son las " + time + ". Que tengas un excelente día.")
             }
-            else -> say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.")
+            else -> { if (!openAuthorizedApp(text)) say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.") }
         }
         updateNotification(statusMessage)
     }
 
+
+    private fun openAuthorizedApp(command: String): Boolean {
+        val prefix = when {
+            command.startsWith("abre la aplicacion de ") -> "abre la aplicacion de "
+            command.startsWith("abre la aplicacion ") -> "abre la aplicacion "
+            command.startsWith("abre ") -> "abre "
+            command.startsWith("abrir ") -> "abrir "
+            command.startsWith("inicia ") -> "inicia "
+            command.startsWith("iniciar ") -> "iniciar "
+            else -> return false
+        }
+        val requestedName = command.removePrefix(prefix).trim()
+        if (requestedName.isBlank()) return false
+        val allowed = getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
+            .getStringSet("packages", emptySet()).orEmpty()
+        if (allowed.isEmpty()) {
+            say("Todavía no has autorizado aplicaciones. Abre JARVIS y entra en Aplicaciones autorizadas.")
+            return true
+        }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val target = packageManager.queryIntentActivities(launcher, 0).firstOrNull { info ->
+            info.activityInfo?.packageName in allowed && normalize(info.loadLabel(packageManager).toString()) == requestedName
+        }
+        if (target == null) {
+            say("No encuentro una aplicación autorizada con ese nombre. Revisa la lista en JARVIS.")
+            return true
+        }
+        if (!Settings.canDrawOverlays(this) || floatingIndicator == null) {
+            say("Necesito que el indicador flotante de JARVIS esté activo para abrir aplicaciones desde segundo plano.")
+            return true
+        }
+        val appPackage = target.activityInfo.packageName
+        val appName = target.loadLabel(packageManager).toString()
+        val launch = packageManager.getLaunchIntentForPackage(appPackage)
+        if (launch == null) {
+            say("No pude abrir " + appName + ".")
+            return true
+        }
+        say("Abriendo " + appName + ".")
+        mainHandler.postDelayed({
+            try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                startActivity(launch)
+            } catch (_: Exception) { say("No pude abrir " + appName + ".") }
+        }, 350)
+        return true
+    }
 
     private fun handleWhatsAppConversation(original: String, text: String) {
         when (whatsappStep) {
