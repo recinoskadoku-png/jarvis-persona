@@ -18,12 +18,18 @@ class JarvisInCallService : InCallService() {
         private const val CHANNEL_ID = "jarvis_calls"
         private const val NOTIFICATION_ID = 4201
 
-        fun answerCall() {
-            currentCall?.answer(VideoProfile.STATE_AUDIO_ONLY)
+        fun answerCall(): Boolean {
+            val call = currentCall ?: return false
+            if (call.state != Call.STATE_RINGING) return false
+            call.answer(VideoProfile.STATE_AUDIO_ONLY)
+            return true
         }
 
-        fun endCall() {
-            currentCall?.disconnect()
+        fun endCall(): Boolean {
+            val call = currentCall ?: return false
+            if (call.state == Call.STATE_DISCONNECTED || call.state == Call.STATE_DISCONNECTING) return false
+            call.disconnect()
+            return true
         }
     }
 
