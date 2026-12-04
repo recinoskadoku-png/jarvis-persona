@@ -275,7 +275,8 @@ class VoiceWakeService : Service(), RecognitionListener {
                     if (localReply != null) {
                         say(localReply)
                     } else {
-                        say("Un momento, estoy consultando.")
+                        speech?.setPause(true)
+                        tts?.speak("Un momento, estoy consultando.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_thinking")
                         CloudJarvisClient.ask(original) { cloudReply ->
                             mainHandler.post {
                                 if (!cloudReply.isNullOrBlank()) say(cloudReply)
