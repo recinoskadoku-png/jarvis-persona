@@ -12,6 +12,24 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 object CloudJarvisClient {
+    private const val VOICE_PREFS = "jarvis_voice_settings"
+    private const val VOICE_VOLUME_KEY = "voice_volume_percent"
+
+    fun voiceVolumePercent(context: Context): Int =
+        context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
+            .getInt(VOICE_VOLUME_KEY, 100).coerceIn(0, 100)
+
+    fun voiceVolume(context: Context): Float = voiceVolumePercent(context) / 100f
+
+    fun setVoiceVolume(context: Context, percent: Int): Int {
+        val safe = percent.coerceIn(0, 100)
+        context.getSharedPreferences(VOICE_PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(VOICE_VOLUME_KEY, safe).apply()
+        return safe
+    }
+
+    fun changeVoiceVolume(context: Context, delta: Int): Int =
+        setVoiceVolume(context, voiceVolumePercent(context) + delta)
     private val executor = Executors.newSingleThreadExecutor()
     private val chatExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var cachedToken: String? = null
@@ -92,7 +110,11 @@ object CloudJarvisClient {
                     try {
                         val next = MediaPlayer()
                         next.setDataSource(fileToPlay.absolutePath)
-                        next.setOnPreparedListener { it.start() }
+                        next.setOnPreparedListener { player ->
+                            val gain = voiceVolume(context)
+                            player.setVolume(gain, gain)
+                            player.start()
+                        }
                         next.setOnCompletionListener {
                             it.release()
                             fileToPlay.delete()
