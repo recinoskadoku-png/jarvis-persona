@@ -89,6 +89,9 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var whatsappPhone = ""
     private var whatsappMessage = ""
     private var callStep = 0
+    @Volatile private var sequenceRunning = false
+    private val commandSequence = mutableListOf<String>()
+    private var sequenceIndex = 0
     private var windowManager: WindowManager? = null
     private var floatingIndicator: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -282,6 +285,13 @@ class VoiceWakeService : Service(), RecognitionListener {
         // El resultado final puede repetir la palabra que ya activó la escucha parcial.
         if (text == "jarvis") return
         if (text.startsWith("jarvis ")) text = text.removePrefix("jarvis ").trim()
+        if (!sequenceRunning) {
+            val steps = splitSafeCommandSequence(text)
+            if (steps.size >= 2) {
+                startCommandSequence(steps)
+                return
+            }
+        }
         text = OfflineCommandInterpreter.expand(text)
         if (text.isBlank()) return
         waitingForCommand = false
@@ -579,6 +589,55 @@ class VoiceWakeService : Service(), RecognitionListener {
         updateNotification(statusMessage)
     }
 
+
+    /**
+     * Divide únicamente cadenas explícitas de acciones sencillas.
+     * No encadena envío de mensajes, llamadas ni otras acciones sensibles.
+     */
+    private fun splitSafeCommandSequence(command: String): List<String> {
+        val separators = Regex("\\s+(?:y luego|despues|luego)\\s+|\\s+y\\s+(?=(?:abre|abri|reproduce|pon|busca|sube|baja|pausa|deten|desliza|vuelve|regresa|entra|ve)\\b)")
+        val parts = command.split(separators).map { it.trim() }.filter { it.isNotBlank() }
+        if (parts.size !in 2..4) return emptyList()
+        val allowed = listOf(
+            "abre ", "abri ", "reproduce ", "pon ", "busca ", "sube ", "baja ",
+            "pausa ", "deten ", "desliza ", "vuelve ", "regresa ", "entra ", "ve a "
+        )
+        if (parts.any { part -> allowed.none { part.startsWith(it) } }) return emptyList()
+        if (parts.any { part ->
+            part.contains("mensaje") || part.contains("whatsapp a ") ||
+                part.startsWith("llama") || part.startsWith("programa") ||
+                part.startsWith("pon una alarma") || part.startsWith("crea una alarma")
+        }) return emptyList()
+        return parts
+    }
+
+    private fun startCommandSequence(steps: List<String>) {
+        commandSequence.clear()
+        commandSequence.addAll(steps)
+        sequenceIndex = 0
+        sequenceRunning = true
+        say("Entendido. Haré " + steps.size + " pasos en orden.")
+        mainHandler.postDelayed({ runNextCommandStep() }, 900)
+    }
+
+    private fun runNextCommandStep() {
+        if (!sequenceRunning) return
+        if (sequenceIndex >= commandSequence.size) {
+            sequenceRunning = false
+            commandSequence.clear()
+            sequenceIndex = 0
+            say("He terminado la secuencia.")
+            return
+        }
+        if (speaking) {
+            mainHandler.postDelayed({ runNextCommandStep() }, 250)
+            return
+        }
+        val step = commandSequence[sequenceIndex++]
+        handleRecognized(step)
+        // Espera a que termine la respuesta de voz antes de ejecutar el siguiente paso.
+        mainHandler.postDelayed({ runNextCommandStep() }, 700)
+    }
 
     private fun setAlarm(command: String) {
         val normalized = normalize(command)
