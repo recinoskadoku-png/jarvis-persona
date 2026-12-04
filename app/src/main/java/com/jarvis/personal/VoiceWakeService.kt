@@ -160,14 +160,13 @@ class VoiceWakeService : Service(), RecognitionListener {
         }
         if (text.isBlank()) return
         waitingForCommand = false
+        var statusMessage = "Escuchando «Oye, JARVIS» · reconocimiento sin conexión"
         when {
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
             text.contains("whatsapp") || text.contains("modo comunicacion") -> {
-                say("Abriendo WhatsApp.")
-                val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (launch != null) startActivity(launch)
+                say("Para abrir WhatsApp, toca el botón Abrir WhatsApp en mi notificación.")
+                statusMessage = "Toca «Abrir WhatsApp» para abrir la aplicación"
             }
             text.contains("comienza mi dia") || text.contains("inicia mi dia") -> {
                 val date = java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date())
@@ -176,7 +175,7 @@ class VoiceWakeService : Service(), RecognitionListener {
             }
             else -> say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.")
         }
-        updateNotification("Escuchando «Oye, JARVIS» · reconocimiento sin conexión")
+        updateNotification(statusMessage)
     }
 
     private fun say(message: String) {
@@ -207,12 +206,22 @@ class VoiceWakeService : Service(), RecognitionListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val openIntent = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val whatsappLaunch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+        val whatsappPendingIntent = whatsappLaunch?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            PendingIntent.getActivity(this, 2, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("JARVIS · manos libres")
             .setContentText(message)
             .setContentIntent(openIntent)
             .setOngoing(true)
+        if (whatsappPendingIntent != null) {
+            builder.addAction(android.R.drawable.sym_action_chat, "Abrir WhatsApp", whatsappPendingIntent)
+        }
+        return builder
             .addAction(android.R.drawable.ic_media_pause, "Detener", stopIntent)
             .build()
     }
