@@ -49,6 +49,12 @@ class MainActivity : ComponentActivity() {
             var contactName by remember { mutableStateOf("") }
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
+            var showAuthorizedApps by remember { mutableStateOf(false) }
+            val installedApps = remember { getLaunchableApps() }
+            var authorizedPackages by remember {
+                mutableStateOf(getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
+                    .getStringSet("packages", emptySet()).orEmpty().toSet())
+            }
 
             val startHandsFreeService = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
@@ -249,6 +255,41 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Top
                     ) {
+                        if (showAuthorizedApps) {
+                            AlertDialog(
+                                onDismissRequest = { showAuthorizedApps = false },
+                                title = { Text("Aplicaciones autorizadas") },
+                                text = {
+                                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                        Text("Marca las aplicaciones que JARVIS podrá abrir por voz.")
+                                        Spacer(Modifier.height(8.dp))
+                                        installedApps.forEach { (appPackage, appLabel) ->
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(
+                                                    checked = appPackage in authorizedPackages,
+                                                    onCheckedChange = { checked ->
+                                                        authorizedPackages = if (checked) authorizedPackages + appPackage else authorizedPackages - appPackage
+                                                    }
+                                                )
+                                                Text(appLabel, modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
+                                            .edit().putStringSet("packages", authorizedPackages).apply()
+                                        showAuthorizedApps = false
+                                        reply = "Guardé " + authorizedPackages.size + " aplicaciones autorizadas. Di: Oye, JARVIS, abre y el nombre de la aplicación."
+                                        speak(reply)
+                                    }) { Text("GUARDAR") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showAuthorizedApps = false }) { Text("CERRAR") }
+                                }
+                            )
+                        }
                         Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                         Text("ASISTENTE PERSONAL · VERSIÓN 3.0", style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(16.dp))
@@ -260,6 +301,10 @@ class MainActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ACTIVAR MODO MANOS LIBRES") }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("APLICACIONES AUTORIZADAS")
+                        }
                         Spacer(Modifier.height(16.dp))
                         Spacer(Modifier.height(28.dp))
                         Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
@@ -297,6 +342,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun getLaunchableApps(): List<Pair<String, String>> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launcher, 0)
+            .mapNotNull { info ->
+                val appPackage = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (appPackage == packageName) return@mapNotNull null
+                appPackage to info.loadLabel(packageManager).toString()
+            }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase(Locale.ROOT) }
     }
 
     private fun findContacts(name: String): List<Pair<String, String>> {
