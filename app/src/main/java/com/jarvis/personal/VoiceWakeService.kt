@@ -201,7 +201,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         if (!waitingForCommand) {
             if (text == "jarvis" || text.endsWith(" jarvis")) {
                 waitingForCommand = true
-                say("Aquí estoy. Te escucho.")
+                say("Te escucho.")
                 updateNotification("JARVIS está activo · di tu comando")
             }
             return
@@ -258,7 +258,7 @@ class VoiceWakeService : Service(), RecognitionListener {
                 val time = java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date())
                 say("¡Buenos días! Hoy es " + date + ". Son las " + time + ". Que tengas un excelente día.")
             }
-            else -> { if (!openAuthorizedApp(text)) say("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.") }
+            else -> { if (!openAuthorizedApp(text)) say(JarvisPersonality.offlineReply(original) ?: ("Te escuché decir: " + original + ". Para esa función, abre JARVIS y usa el botón de hablar.")) }
         }
         updateNotification(statusMessage)
     }
