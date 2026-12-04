@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.content.Intent
 import android.media.AudioManager
 import android.view.KeyEvent
@@ -75,6 +76,8 @@ class VoiceWakeService : Service(), RecognitionListener {
     @Volatile private var conversationActive = false
     @Volatile private var speaking = false
     @Volatile private var ttsReady = false
+    private var lastRecognizedText = ""
+    private var lastRecognizedAt = 0L
     private var whatsappStep = 0
     private var whatsappContactName = ""
     private var whatsappPhone = ""
@@ -202,6 +205,12 @@ class VoiceWakeService : Service(), RecognitionListener {
     private fun handleRecognized(original: String) {
         if (speaking) return
         var text = normalize(original)
+        // Vosk puede entregar la misma frase por onResult y onFinalResult.
+        // Ignora únicamente duplicados inmediatos; permite repetir el comando después.
+        val now = SystemClock.elapsedRealtime()
+        if (text == lastRecognizedText && now - lastRecognizedAt < 1200L) return
+        lastRecognizedText = text
+        lastRecognizedAt = now
         if (text in setOf("terminar conversacion", "cerrar conversacion", "finalizar conversacion", "adios jarvis", "hasta luego jarvis", "duerme jarvis")) {
             conversationActive = false
             waitingForCommand = false
