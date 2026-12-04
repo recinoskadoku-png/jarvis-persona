@@ -246,6 +246,16 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("whatsapp") &&
+                (text.contains("contesta") || text.contains("responde") || text.contains("responder")) -> {
+                say(if (JarvisAccessibilityService.controlWhatsAppCall(true)) "Contestando la llamada de WhatsApp."
+                    else "No encuentro el botón para contestar. Comprueba que la llamada entrante de WhatsApp esté visible y que accesibilidad siga activa.")
+            }
+            text.contains("whatsapp") &&
+                (text.contains("cuelga") || text.contains("termina") || text.contains("finaliza") || text.contains("rechaza")) -> {
+                say(if (JarvisAccessibilityService.controlWhatsAppCall(false)) "Finalizando la llamada de WhatsApp."
+                    else "No encuentro el botón para colgar. Comprueba que la llamada de WhatsApp esté visible.")
+            }
             text.contains("contesta llamada") || text.contains("responde llamada") || text.contains("responder llamada") -> {
                 say(if (JarvisInCallService.answerCall()) "Contestando la llamada." else "No hay una llamada entrante que pueda contestar.")
             }
