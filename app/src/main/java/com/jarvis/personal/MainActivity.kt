@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -49,16 +50,45 @@ class MainActivity : ComponentActivity() {
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
 
+            val startHandsFreeService = {
+                val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                } else startService(serviceIntent)
+                reply = "Activando modo manos libres. Verás un pequeño indicador flotante mientras JARVIS escucha."
+                speak(reply)
+            }
+
+            val overlayPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) {
+                if (Settings.canDrawOverlays(this@MainActivity)) {
+                    startHandsFreeService()
+                } else {
+                    reply = "Sin el permiso del indicador flotante no puedo intentar abrir WhatsApp desde segundo plano."
+                    speak(reply)
+                }
+            }
+
+            val ensureOverlayPermission = {
+                if (Settings.canDrawOverlays(this@MainActivity)) {
+                    startHandsFreeService()
+                } else {
+                    reply = "Activa «Permitir mostrar sobre otras aplicaciones» para que pueda abrir WhatsApp por voz."
+                    speak(reply)
+                    val settingsIntent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    overlayPermissionLauncher.launch(settingsIntent)
+                }
+            }
+
             val handsFreePermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
                 if (granted) {
-                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
-                    } else startService(serviceIntent)
-                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
-                    speak(reply)
+                    ensureOverlayPermission()
                 } else {
                     reply = "Necesito permiso del micrófono para activar el modo manos libres."
                     speak(reply)
@@ -206,12 +236,7 @@ class MainActivity : ComponentActivity() {
                         OutlinedButton(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
-                                    } else startService(serviceIntent)
-                                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
-                                    speak(reply)
+                                    ensureOverlayPermission()
                                 } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             modifier = Modifier.fillMaxWidth()
