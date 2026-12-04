@@ -18,6 +18,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.content.Intent
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.view.KeyEvent
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,7 +35,6 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.SpeakerModel
 import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
 import java.io.BufferedInputStream
@@ -64,16 +66,15 @@ class VoiceWakeService : Service(), RecognitionListener {
     companion object {
         const val ACTION_START = "com.jarvis.personal.VOICE_START"
         const val ACTION_STOP = "com.jarvis.personal.VOICE_STOP"
-        const val ACTION_ENROLL = "com.jarvis.personal.VOICE_ENROLL"
         private const val CHANNEL_ID = "jarvis_voice_channel"
         private const val NOTIFICATION_ID = 3103
         private const val MODEL_URL = "https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-es-0.42.zip"
-        private const val SPEAKER_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip"
     }
 
     private val executor = Executors.newSingleThreadExecutor()
     private var model: Model? = null
-    private var speakerModel: SpeakerModel? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
     private var speech: SpeechService? = null
     private var tts: TextToSpeech? = null
     @Volatile private var waitingForCommand = false
@@ -119,7 +120,6 @@ class VoiceWakeService : Service(), RecognitionListener {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_ENROLL) VoiceIdentity.requestEnrollment(this)
         val notification = buildNotification("Preparando reconocimiento de voz…")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -136,17 +136,14 @@ class VoiceWakeService : Service(), RecognitionListener {
             val modelDir = File(filesDir, "vosk-model-small-es-0.42")
             if (!File(modelDir, "conf").exists()) downloadAndExtract(modelDir)
             model = Model(modelDir.absolutePath)
-            val speakerDir = File(filesDir, "vosk-model-spk-0.4")
-            if (!File(speakerDir, "mfcc.conf").exists()) downloadAndExtractSpeakerModel(speakerDir)
-            speakerModel = SpeakerModel(speakerDir.absolutePath)
             val recognizer = Recognizer(model, 16000.0f)
-            speakerModel?.let { recognizer.setSpeakerModel(it) }
             // Espera un poco más de silencio antes de cerrar una frase: evita cortar
             // comandos largos cuando el usuario hace pausas naturales al hablar.
             recognizer.setEndpointerMode(2) // LONG
             speech = SpeechService(recognizer, 16000.0f)
+            attachAudioFilters(speech)
             speech?.startListening(this)
-            updateNotification(if (VoiceIdentity.isProfileReady(this)) "Protección de voz activa · esperando a JARVIS" else "Registra tu voz desde la aplicación para activar JARVIS")
+            updateNotification("Escuchando «JARVIS» · filtros de eco y ruido activados cuando el dispositivo los admite")
         } catch (e: Exception) {
             updateNotification("No se pudo iniciar: " + (e.message ?: "error del modelo"))
         }
@@ -192,63 +189,46 @@ class VoiceWakeService : Service(), RecognitionListener {
     }
 
 
-    private fun downloadAndExtractSpeakerModel(destination: File) {
-        val zipFile = File(cacheDir, "vosk-speaker-model.zip")
-        val connection = (URL(SPEAKER_MODEL_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 60000
-            instanceFollowRedirects = true
-        }
+    /**
+     * Conecta los efectos nativos de Android a la sesión de AudioRecord que usa Vosk.
+     * La librería Vosk incluida no expone el ID públicamente, por eso se obtiene
+     * de forma reflectiva; si el fabricante no ofrece el efecto, la escucha continúa.
+     */
+    private fun attachAudioFilters(service: SpeechService?) {
+        if (service == null) return
         try {
-            connection.connect()
-            if (connection.responseCode !in 200..299) error("Descarga del modelo de voz: HTTP " + connection.responseCode)
-            connection.inputStream.use { input ->
-                FileOutputStream(zipFile).use { output -> input.copyTo(output) }
-            }
-        } finally { connection.disconnect() }
+            val field = SpeechService::class.java.getDeclaredField("recorder")
+            field.isAccessible = true
+            val recorder = field.get(service) as? AudioRecord ?: return
+            val sessionId = recorder.audioSessionId
+            if (sessionId <= 0) return
 
-        val temp = File(filesDir, "vosk-speaker-model-temp").apply { deleteRecursively(); mkdirs() }
-        ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
-            var entry = zip.nextEntry
-            while (entry != null) {
-                val parts = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
-                val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else parts.firstOrNull().orEmpty()
-                if (relative.isNotBlank()) {
-                    val out = File(temp, relative).canonicalFile
-                    require(out.path.startsWith(temp.canonicalPath + File.separator)) { "Archivo de modelo de voz no válido" }
-                    if (entry.isDirectory) out.mkdirs() else {
-                        out.parentFile?.mkdirs()
-                        FileOutputStream(out).use { zip.copyTo(it) }
-                    }
-                }
-                zip.closeEntry()
-                entry = zip.nextEntry
+            if (AcousticEchoCanceler.isAvailable()) {
+                echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
             }
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+            }
+        } catch (_: Exception) {
+            // Los filtros son opcionales: nunca deben impedir que JARVIS escuche.
         }
-        require(File(temp, "mfcc.conf").exists() && File(temp, "final.ext.raw").exists() &&
-            File(temp, "mean.vec").exists() && File(temp, "transform.mat").exists()) {
-            "El modelo de identificación de voz está incompleto"
-        }
-        destination.deleteRecursively()
-        check(temp.renameTo(destination)) { "No se pudo instalar el modelo de identificación de voz" }
-        zipFile.delete()
     }
 
     override fun onResult(hypothesis: String?) {
         val text = parseText(hypothesis) ?: return
-        handleRecognized(text, parseSpeakerVector(hypothesis))
+        handleRecognized(text)
     }
     // No activamos por resultados parciales: esperamos la huella de voz del resultado final.
     override fun onPartialResult(hypothesis: String?) { }
     override fun onFinalResult(hypothesis: String?) {
         val text = parseText(hypothesis) ?: return
-        handleRecognized(text, parseSpeakerVector(hypothesis))
+        handleRecognized(text)
     }
     override fun onError(exception: Exception?) { updateNotification("Error de reconocimiento; revisa el micrófono") }
     override fun onTimeout() { }
 
     @Synchronized
-    private fun handleRecognized(original: String, speakerVector: FloatArray?) {
+    private fun handleRecognized(original: String) {
         if (speaking) return
         var text = normalize(original)
         // Vosk puede entregar la misma frase por onResult y onFinalResult.
@@ -258,32 +238,6 @@ class VoiceWakeService : Service(), RecognitionListener {
         lastRecognizedText = text
         lastRecognizedAt = now
 
-        // El registro solo acepta muestras mientras el usuario lo solicita desde la app.
-        if (VoiceIdentity.isEnrollmentRequested(this)) {
-            val vector = speakerVector
-            if (vector == null) {
-                updateNotification("No pude obtener la muestra de voz. Habla otra vez, cerca del teléfono.")
-                return
-            }
-            val count = VoiceIdentity.addEnrollmentSample(this, vector)
-            when {
-                count == 5 -> {
-                    conversationActive = false
-                    waitingForCommand = false
-                    say("Registro de voz completado. A partir de ahora solo responderé a la voz registrada.")
-                    updateNotification("Perfil de voz guardado · protección activa")
-                }
-                count > 0 -> updateNotification("Registrando tu voz: $count de 5 frases. Sigue hablando con naturalidad.")
-                else -> updateNotification("No pude guardar esa muestra. Habla otra vez con voz clara.")
-            }
-            return
-        }
-        // Sin perfil o sin coincidencia de hablante, JARVIS permanece en silencio.
-        if (!VoiceIdentity.isProfileReady(this)) {
-            updateNotification("JARVIS bloqueado · registra tu voz desde la aplicación")
-            return
-        }
-        if (speakerVector == null || !VoiceIdentity.matches(this, speakerVector)) return
 
         if (text in setOf("terminar conversacion", "cerrar conversacion", "finalizar conversacion", "adios jarvis", "hasta luego jarvis", "duerme jarvis")) {
             conversationActive = false
@@ -1024,15 +978,6 @@ class VoiceWakeService : Service(), RecognitionListener {
         )
     }
 
-    private fun parseSpeakerVector(json: String?): FloatArray? {
-        return try {
-            if (json.isNullOrBlank()) null else {
-                val values = JSONObject(json).optJSONArray("spk")
-                if (values == null || values.length() < 64) null
-                else FloatArray(values.length()) { values.optDouble(it).toFloat() }
-            }
-        } catch (_: Exception) { null }
-    }
 
     private fun parseText(json: String?): String? = try {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("text").takeIf { it.isNotBlank() }
@@ -1095,8 +1040,10 @@ class VoiceWakeService : Service(), RecognitionListener {
         speech = null
         model?.close()
         model = null
-        speakerModel?.close()
-        speakerModel = null
+        try { echoCanceler?.release() } catch (_: Exception) { }
+        try { noiseSuppressor?.release() } catch (_: Exception) { }
+        echoCanceler = null
+        noiseSuppressor = null
         tts?.stop()
         tts?.shutdown()
         tts = null
