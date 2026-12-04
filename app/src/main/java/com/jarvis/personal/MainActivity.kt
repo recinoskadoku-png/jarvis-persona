@@ -469,12 +469,12 @@ class MainActivity : ComponentActivity() {
             "hora" in value -> "Son las " + SimpleDateFormat("h:mm a", Locale("es", "SV")).format(Date()) + "."
             "fecha" in value || "día es hoy" in value || "dia es hoy" in value ->
                 "Hoy es " + SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(Date()) + "."
-            "cómo estás" in value || "como estas" in value -> "Funcionando correctamente. ¿Qué necesitas?"
-            "hola" in value -> "Hola. Aquí estoy, listo para ayudarte."
-            "gracias" in value -> "Siempre a tus órdenes."
+            "cómo estás" in value || "como estas" in value -> JarvisPersonality.offlineReply(command) ?: "Funcionando correctamente. ¿Qué necesitas?"
+            "hola" in value -> JarvisPersonality.offlineReply(command) ?: "Hola. Aquí estoy, listo para ayudarte."
+            "gracias" in value -> JarvisPersonality.offlineReply(command) ?: "Siempre a tus órdenes."
             "ayuda" in value || "qué puedes hacer" in value || "que puedes hacer" in value ->
                 "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, abrir YouTube, cámara, navegador y ajustes."
-            else -> "Te escuché decir: $command. Todavía estoy ampliando mis funciones."
+            else -> JarvisPersonality.offlineReply(command) ?: "Te escuché decir: $command. Todavía estoy ampliando mis funciones."
         }
     }
 
