@@ -70,6 +70,22 @@ class MainActivity : ComponentActivity() {
                     .getStringSet("packages", emptySet()).orEmpty().toSet())
             }
 
+            val startVoiceEnrollment = {
+                val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                    .setAction(VoiceWakeService.ACTION_ENROLL)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                } else startService(serviceIntent)
+                reply = "Registro de voz iniciado. Di cinco frases distintas con tu voz natural, cerca del teléfono. No reproduzcas tu voz por altavoz durante el registro."
+            }
+
+            val voiceEnrollmentPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) startVoiceEnrollment()
+                else reply = "Necesito permiso del micrófono para registrar tu voz."
+            }
+
             val startHandsFreeService = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -445,6 +461,18 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("ACTIVAR MODO MANOS LIBRES", letterSpacing = 1.sp) }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        startVoiceEnrollment()
+                                    } else {
+                                        voiceEnrollmentPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("REGISTRAR MI VOZ · SOLO YO", letterSpacing = 0.8.sp) }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
