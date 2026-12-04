@@ -22,7 +22,7 @@ object JarvisPersonality {
         if (value.isBlank()) return null
 
         return when {
-            value.matches(Regex(".*\\b(hola|holi|buenas|hey|que onda|saludos)\\b.*")) ->
+            value.matches(Regex(".*\\b(hola|holi|hey|que onda|saludos)\\b.*")) ->
                 choose(
                     "¡A la orden! Todos mis sistemas despiertos. ¿Qué misión tenemos hoy?",
                     "¡Hola! Qué gusto escucharte. Mi sarcasmo está cargado y mis circuitos listos.",
