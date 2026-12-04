@@ -1,6 +1,8 @@
 package com.jarvis.personal
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -57,7 +59,26 @@ class JarvisAccessibilityService : AccessibilityService() {
                 }
                 return false
             }
-            return visit(root)
+            if (visit(root)) return true
+
+            // Algunas aplicaciones no exponen su lista como un nodo desplazable.
+            // En ese caso, realiza un gesto táctil mediante el servicio de Accesibilidad.
+            val width = service.resources.displayMetrics.widthPixels.toFloat()
+            val height = service.resources.displayMetrics.heightPixels.toFloat()
+            val path = Path().apply {
+                val x = width * 0.5f
+                if (forward) {
+                    moveTo(x, height * 0.78f)
+                    lineTo(x, height * 0.28f)
+                } else {
+                    moveTo(x, height * 0.28f)
+                    lineTo(x, height * 0.78f)
+                }
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
+                .build()
+            return service.dispatchGesture(gesture, null, null)
         }
     }
 
