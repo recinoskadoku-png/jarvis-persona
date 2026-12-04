@@ -2,6 +2,7 @@ package com.jarvis.personal
 
 import android.Manifest
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -262,6 +263,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val dialerRoleLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                reply = if (result.resultCode == Activity.RESULT_OK) {
+                    "JARVIS quedó seleccionado como aplicación de teléfono. Ahora puede gestionar llamadas compatibles."
+                } else {
+                    "No se cambió la aplicación de teléfono predeterminada. Puedes activarlo cuando quieras."
+                }
+                speak(reply)
+            }
+
             val permissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -429,6 +441,21 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("PERMITIR FUNCIONAMIENTO EN SEGUNDO PLANO", letterSpacing = 0.7.sp) }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val manager = getSystemService(RoleManager::class.java)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+                                        manager != null && manager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                                        dialerRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                                    } else {
+                                        reply = "Este Android no ofrece la selección de aplicación de teléfono mediante roles."
+                                        speak(reply)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("HABILITAR LLAMADAS · TELÉFONO PREDETERMINADO", letterSpacing = 0.5.sp) }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                                 Text("APLICACIONES AUTORIZADAS", letterSpacing = 1.sp)
