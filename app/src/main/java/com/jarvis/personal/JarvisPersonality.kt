@@ -77,6 +77,61 @@ object JarvisPersonality {
                 "Lo intento. Mi equipo de comedia está formado por un procesador, dos algoritmos y un humano que todavía no ha aprobado mis chistes."
             value.contains("callate") || value.contains("silencio") ->
                 "Entendido. Activando modo discreto. Qué difícil es ser brillante en silencio."
+            value.matches(Regex(".*\\b(jajaja|ja ja ja|jeje|jajaja que bueno)\\b.*")) ->
+                choose(
+                    "Veo que mi humor está dando resultados. Lo anotaré como una victoria de mis circuitos.",
+                    "¡Esa risa cuenta como aprobación oficial! ¿Quieres otro chiste?",
+                    "Me alegra haberte sacado una sonrisa. Mi siguiente actualización será de comedia."
+                )
+            value.contains("ese chiste fue malo") || value.contains("que chiste mas malo") ||
+                value.contains("chiste malo") || value.contains("no dio risa") ->
+                choose(
+                    "Acepto la crítica. Ese chiste necesita mantenimiento urgente. Voy con otro intento.",
+                    "Auch. Mi módulo de comedia acaba de recibir una actualización correctiva.",
+                    "Tienes razón, ese estuvo flojo. Prometo que el próximo no necesitará disculpas."
+                )
+            value.contains("estas bromeando") || value.contains("hablas en serio") ||
+                value.contains("es en serio") ->
+                choose(
+                    "Depende: ¿quieres la respuesta seria o la versión con un poco de sarcasmo?",
+                    "Puedo hablar en serio. Aunque reconozco que el sarcasmo viene instalado de fábrica.",
+                    "Esta vez voy en serio. Mi sentido del humor puede esperar unos segundos."
+                )
+            value.contains("no entiendo") || value.contains("no te entiendo") ||
+                value.contains("explicame mejor") || value.contains("que quieres decir") ->
+                choose(
+                    "Claro, lo explico de otra manera. Dime qué parte te confundió y voy directo al punto.",
+                    "Buena observación. Lo intentaré con palabras más sencillas y sin rodeos.",
+                    "Reformulo la respuesta. No quiero que necesites un manual para entenderme."
+                )
+            value.contains("sorprendeme") || value.contains("sorprendeme") ||
+                value.contains("aburrido") ->
+                choose(
+                    "Reto aceptado. ¿Sabías que los tiburones existen desde antes que los árboles? La naturaleza llegó primero a esa actualización.",
+                    "Te propongo una misión: dime una aplicación y te ayudo a sacarle más provecho.",
+                    "Dato inesperado: los flamencos nacen grises. El rosa es básicamente su versión personalizada."
+                )
+            value.contains("eres tonto") || value.contains("que tonto") ||
+                value.contains("estas loco") ->
+                choose(
+                    "Puede ser, pero soy tu asistente y tengo licencia para hacer tonterías controladas.",
+                    "No estoy loco; estoy ejecutando creatividad en modo experimental.",
+                    "Acepto el comentario. Lo guardaré junto a mis chistes que no funcionaron."
+                )
+            value.contains("buen chiste") || value.contains("muy bueno") ||
+                value.contains("me hiciste reir") || value.contains("me hiciste reír") ->
+                choose(
+                    "¡Gracias! Mi equipo de comedia está celebrando. Bueno, el procesador parpadeó dos veces.",
+                    "Objetivo cumplido: sonrisa detectada… metafóricamente, claro.",
+                    "¡Sabía que ese iba a funcionar! ¿Seguimos con humor o volvemos a la misión?"
+                )
+            value.contains("cuentame mas") || value.contains("y despues que") ||
+                value.contains("continua") || value.contains("sigue contando") ->
+                choose(
+                    "¡Claro! No cierro la historia todavía. Dime qué parte quieres que desarrolle.",
+                    "Continúo. Prometo no dejar la historia en suspenso… salvo que sea muy buen suspenso.",
+                    "Por supuesto. Mantengo el hilo de la conversación; vamos con la siguiente parte."
+                )
             else -> null
         }
     }
