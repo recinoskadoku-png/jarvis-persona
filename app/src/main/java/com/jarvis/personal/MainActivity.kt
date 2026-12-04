@@ -70,6 +70,21 @@ class MainActivity : ComponentActivity() {
                     .getStringSet("packages", emptySet()).orEmpty().toSet())
             }
 
+            val startProtectedListening = {
+                val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                } else startService(serviceIntent)
+                reply = "Escucha protegida activada. Di «Jarvis» y esperaré a reconocer tu voz registrada."
+            }
+
+            val protectedListeningPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) startProtectedListening()
+                else reply = "Necesito permiso del micrófono para activar la escucha protegida."
+            }
+
             val startVoiceEnrollment = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
                     .setAction(VoiceWakeService.ACTION_ENROLL)
@@ -443,15 +458,14 @@ class MainActivity : ComponentActivity() {
                             Button(
                                 onClick = {
                                     if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        listening = true
-                                        launchSpeech(speechLauncher)
-                                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        startProtectedListening()
+                                    } else protectedListeningPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 },
                                 modifier = Modifier.fillMaxWidth().height(58.dp),
                                 enabled = !listening,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), disabledContainerColor = Color(0xFF16445A))
-                            ) { Text(if (listening) "ESCUCHANDO…" else "◉   HABLAR CON JARVIS", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
+                            ) { Text("◉   HABLAR CON JARVIS · VOZ AUTORIZADA", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
