@@ -46,39 +46,45 @@ class JarvisAccessibilityService : AccessibilityService() {
             return false
         }
 
-        fun scroll(forward: Boolean): Boolean {
+        fun swipe(direction: String): Boolean {
             val service = active ?: return false
-            val root = service.rootInActiveWindow ?: return false
-            val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            fun visit(node: AccessibilityNodeInfo): Boolean {
-                if (node.isScrollable && node.performAction(action)) return true
-                for (i in 0 until node.childCount) {
-                    val child = node.getChild(i) ?: continue
-                    if (visit(child)) return true
-                }
-                return false
-            }
-            if (visit(root)) return true
-
-            // Algunas aplicaciones no exponen su lista como un nodo desplazable.
-            // En ese caso, realiza un gesto táctil mediante el servicio de Accesibilidad.
             val width = service.resources.displayMetrics.widthPixels.toFloat()
             val height = service.resources.displayMetrics.heightPixels.toFloat()
+            val x = width * 0.5f
+            val y = height * 0.5f
             val path = Path().apply {
-                val x = width * 0.5f
-                if (forward) {
-                    moveTo(x, height * 0.78f)
-                    lineTo(x, height * 0.28f)
-                } else {
-                    moveTo(x, height * 0.28f)
-                    lineTo(x, height * 0.78f)
+                when (direction) {
+                    "down" -> { moveTo(x, height * 0.78f); lineTo(x, height * 0.28f) }
+                    "up" -> { moveTo(x, height * 0.28f); lineTo(x, height * 0.78f) }
+                    "left" -> { moveTo(width * 0.82f, y); lineTo(width * 0.18f, y) }
+                    "right" -> { moveTo(width * 0.18f, y); lineTo(width * 0.82f, y) }
+                    else -> return false
                 }
             }
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
                 .build()
             return service.dispatchGesture(gesture, null, null)
+        }
+
+        fun scroll(forward: Boolean): Boolean {
+            val service = active ?: return false
+            val root = service.rootInActiveWindow
+            if (root != null) {
+                val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                fun visit(node: AccessibilityNodeInfo): Boolean {
+                    if (node.isScrollable && node.performAction(action)) return true
+                    for (i in 0 until node.childCount) {
+                        val child = node.getChild(i) ?: continue
+                        if (visit(child)) return true
+                    }
+                    return false
+                }
+                if (visit(root)) return true
+            }
+            return swipe(if (forward) "down" else "up")
+
         }
     }
 
