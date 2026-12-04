@@ -13,12 +13,13 @@ import java.util.concurrent.Executors
 
 object CloudJarvisClient {
     private val executor = Executors.newSingleThreadExecutor()
+    private val chatExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var cachedToken: String? = null
     private const val BASE_URL = BuildConfig.SUPABASE_URL
     private const val API_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
 
     fun ask(message: String, callback: (String?) -> Unit) {
-        executor.execute {
+        chatExecutor.execute {
             val answer = try {
                 require(API_KEY.isNotBlank()) { "Falta configurar la clave publicable de Supabase." }
                 val token = anonymousSession()
