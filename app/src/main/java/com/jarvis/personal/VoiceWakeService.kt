@@ -140,7 +140,7 @@ class VoiceWakeService : Service(), RecognitionListener {
             if (!File(speakerDir, "mfcc.conf").exists()) downloadAndExtractSpeakerModel(speakerDir)
             speakerModel = SpeakerModel(speakerDir.absolutePath)
             val recognizer = Recognizer(model, 16000.0f)
-            recognizer.setSpeakerModel(speakerModel)
+            speakerModel?.let { recognizer.setSpeakerModel(it) }
             // Espera un poco más de silencio antes de cerrar una frase: evita cortar
             // comandos largos cuando el usuario hace pausas naturales al hablar.
             recognizer.setEndpointerMode(2) // LONG
@@ -211,7 +211,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
-                val parts = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+                val parts = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
                 val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else parts.firstOrNull().orEmpty()
                 if (relative.isNotBlank()) {
                     val out = File(temp, relative).canonicalFile
@@ -1024,12 +1024,15 @@ class VoiceWakeService : Service(), RecognitionListener {
         )
     }
 
-    private fun parseSpeakerVector(json: String?): FloatArray? = try {
-        if (json.isNullOrBlank()) null else {
-            val values = JSONObject(json).optJSONArray("spk") ?: return null
-            if (values.length() < 64) null else FloatArray(values.length()) { values.optDouble(it).toFloat() }
-        }
-    } catch (_: Exception) { null }
+    private fun parseSpeakerVector(json: String?): FloatArray? {
+        return try {
+            if (json.isNullOrBlank()) null else {
+                val values = JSONObject(json).optJSONArray("spk")
+                if (values == null || values.length() < 64) null
+                else FloatArray(values.length()) { values.optDouble(it).toFloat() }
+            }
+        } catch (_: Exception) { null }
+    }
 
     private fun parseText(json: String?): String? = try {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("text").takeIf { it.isNotBlank() }
