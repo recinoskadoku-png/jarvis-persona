@@ -268,6 +268,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         // El resultado final puede repetir la palabra que ya activó la escucha parcial.
         if (text == "jarvis") return
         if (text.startsWith("jarvis ")) text = text.removePrefix("jarvis ").trim()
+        text = OfflineCommandInterpreter.expand(text)
         if (text.isBlank()) return
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
@@ -318,7 +319,7 @@ class VoiceWakeService : Service(), RecognitionListener {
             }
             (text.startsWith("programa una alarma") || text.startsWith("pon una alarma") ||
                 text.startsWith("establece una alarma") || text.startsWith("crea una alarma") ||
-                text.startsWith("alarma para") || text.startsWith("alarma a las")) -> setAlarm(original)
+                text.startsWith("alarma para") || text.startsWith("alarma a las")) -> setAlarm(text)
             text.contains("recuérdame") || text.contains("recuerdame") || text.contains("recordatorio") -> createReminder(original)
             text.contains("clima") || text.contains("pronostico") || text.contains("pronóstico") || text.contains("tiempo") -> {
                 val city = Regex("(?:en|de) (.+)$").find(text)?.groupValues?.getOrNull(1)?.trim()
