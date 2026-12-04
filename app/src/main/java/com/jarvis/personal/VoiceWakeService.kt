@@ -401,21 +401,28 @@ class VoiceWakeService : Service(), RecognitionListener {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PAUSE)
                 say("Pausando la reproducción.")
             }
-            text.startsWith("reproduce musica de ") || text.startsWith("pon musica de ") ||
-                text.startsWith("busca musica ") || text.startsWith("reproduce la cancion ") ||
-                text.startsWith("pon la cancion ") -> {
-                val query = text.substringAfter("musica de ", "")
-                    .ifBlank { text.substringAfter("busca musica ", "") }
-                    .ifBlank { text.substringAfter("la cancion ", "") }
+            (text.contains("musica") || text.contains("cancion")) &&
+                (text.contains("de ") || text.contains("busca ") || text.contains("pon ") ||
+                    text.contains("reproduce ") || text.contains("quiero escuchar ")) &&
+                !text.contains("pausa") && !text.contains("deten") -> {
+                val query = text.replace(Regex("^(jarvis )?(por favor )?(pon|reproduce|busca|quiero escuchar|quiero oir|quiero oír) "), "")
+                    .replace(Regex("^(la )?(musica|cancion) (de )?"), "").trim()
                 openMusicSearch(query)
             }
-            text.contains("reanuda video") || text.contains("continua video") || text.contains("continúa video") ||
+            text.contains("reanuda video") || text.contains("continua video") ||
                 text.contains("reproduce video") -> {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
                 say("Reanudando el video.")
             }
-            text.contains("reanuda musica") || text.contains("continua musica") ||
-                text.contains("reproduce musica") || text.contains("pon musica") || text == "musica" -> {
+            (text.contains("musica") || text.contains("cancion") || text.contains("canciones")) &&
+                (text.contains("pausa") || text.contains("deten") || text.contains("para la")) -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                say("Pausando la música.")
+            }
+            (text.contains("musica") || text.contains("cancion") || text.contains("canciones") ||
+                text.contains("reproductor") || text == "pon algo") &&
+                (text.contains("reanuda") || text.contains("continua") || text.contains("reproduce") ||
+                    text.contains("pon ") || text.contains("quiero escuchar") || text == "musica" || text == "canciones") -> {
                 playMusic()
             }
             text.contains("adelanta") || text.contains("avanza el video") || text.contains("avanza el vídeo") -> {
@@ -434,14 +441,20 @@ class VoiceWakeService : Service(), RecognitionListener {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 say("Canción anterior.")
             }
-            text.contains("sube volumen") || text.contains("aumenta volumen") -> {
+            (text.contains("volumen") || text.contains("sonido")) &&
+                (text.contains("sube") || text.contains("subir") || text.contains("aumenta") ||
+                    text.contains("mas fuerte") || text.contains("mas alto") || text.contains("eleva")) -> {
                 val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                val steps = Regex("(\\d+)").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 10) ?: 2
+                repeat(steps) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0) }
                 say("Subiendo el volumen.")
             }
-            text.contains("baja volumen") || text.contains("disminuye volumen") -> {
+            (text.contains("volumen") || text.contains("sonido") || text.contains("baja") || text.contains("bajar")) &&
+                (text.contains("baja") || text.contains("bajar") || text.contains("disminuye") ||
+                    text.contains("mas bajo") || text.contains("mas suave") || text.contains("reduce")) -> {
                 val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                val steps = Regex("(\\d+)").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 10) ?: 2
+                repeat(steps) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0) }
                 say("Bajando el volumen.")
             }
             text.contains("silencia el telefono") || text.contains("silencia el teléfono") -> {
@@ -566,21 +579,23 @@ class VoiceWakeService : Service(), RecognitionListener {
             say("Reanudando la música.")
             return
         }
-        val apps = listOf("com.google.android.apps.youtube.music", "com.spotify.music", "com.google.android.youtube")
-        val launch = apps.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
-        if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            startActivity(launch)
-            mainHandler.postDelayed({ dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY) }, 1800L)
-            say("Abriendo tu reproductor de música.")
-        } else {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com"))
+        // Sin una sesión multimedia activa, enviar PLAY no inicia una canción.
+        // Abrimos una búsqueda de mezclas para que el usuario pueda iniciar una pista.
+        try {
+            val musicApp = packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")
+                ?: packageManager.getLaunchIntentForPackage("com.spotify.music")
+            if (musicApp != null) {
+                musicApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                startActivity(musicApp)
+                say("Abriendo tu reproductor. Si no hay una canción seleccionada, elige una y después podré controlarla por voz.")
+            } else {
+                startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://music.youtube.com/search?q=" + Uri.encode("Mix de música")))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                say("Abriendo YouTube Music.")
-            } catch (_: Exception) {
-                say("No encuentro una aplicación para reproducir música.")
+                say("Abriendo YouTube Music para elegir música.")
             }
+        } catch (_: Exception) {
+            say("No pude abrir el reproductor. Comprueba que tengas YouTube Music o Spotify instalado.")
         }
     }
 
