@@ -462,6 +462,21 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
+                                    reply = "Abriendo el acceso a notificaciones. Busca JARVIS - lectura de WhatsApp y permite el acceso para que pueda avisarte y leer los mensajes entrantes."
+                                    speak(reply)
+                                    try {
+                                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                    } catch (_: Exception) {
+                                        reply = "No pude abrir esos ajustes. Busca Acceso a notificaciones en los ajustes de Android."
+                                        speak(reply)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("ACTIVAR NOTIFICACIONES DE WHATSAPP", letterSpacing = 0.7.sp) }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
                                     val manager = getSystemService(RoleManager::class.java)
                                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
                                         manager != null && manager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
