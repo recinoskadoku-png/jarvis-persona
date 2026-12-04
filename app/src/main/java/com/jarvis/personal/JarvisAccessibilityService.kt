@@ -33,17 +33,45 @@ class JarvisAccessibilityService : AccessibilityService() {
         fun clickVisibleText(text: String): Boolean {
             val service = active ?: return false
             val root = service.rootInActiveWindow ?: return false
-            val matches = root.findAccessibilityNodeInfosByText(text)
-            for (match in matches) {
-                var node: AccessibilityNodeInfo? = match
-                while (node != null) {
-                    if (node.isClickable && node.isEnabled) {
-                        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            fun clean(value: CharSequence?): String = java.text.Normalizer
+                .normalize(value?.toString()?.lowercase(java.util.Locale.ROOT).orEmpty(), java.text.Normalizer.Form.NFD)
+                .replace("\\p{Mn}+".toRegex(), "")
+                .replace("[^a-z0-9 ]".toRegex(), " ")
+                .replace("\\s+".toRegex(), " ").trim()
+            val target = clean(text)
+            if (target.isBlank()) return false
+            var best: AccessibilityNodeInfo? = null
+            var bestScore = 0
+            fun inspect(node: AccessibilityNodeInfo) {
+                val label = clean(node.text).ifBlank { clean(node.contentDescription) }
+                if (label.isNotBlank() && (label == target || label.contains(target) || target.contains(label))) {
+                    val score = (if (label == target) 100 else 50) +
+                        (if (node.isClickable) 20 else 0) + (if (node.isEnabled) 10 else 0)
+                    if (score > bestScore) {
+                        bestScore = score
+                        best = AccessibilityNodeInfo.obtain(node)
                     }
-                    node = node.parent
                 }
+                for (i in 0 until node.childCount) node.getChild(i)?.let(::inspect)
             }
-            return false
+            inspect(root)
+            var node = best
+            while (node != null) {
+                if (node.isEnabled && node.isClickable &&
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                val parent = node.parent
+                node.recycle()
+                node = parent
+            }
+            val bounds = android.graphics.Rect()
+            best?.getBoundsInScreen(bounds)
+            best?.recycle()
+            if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+            val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+                .build()
+            return service.dispatchGesture(gesture, null, null)
         }
 
         fun swipe(direction: String): Boolean {
