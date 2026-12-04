@@ -518,7 +518,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speak(message: String) {
-        speaker?.speak("Jonathan, $message", TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }
 
     override fun onDestroy() {
