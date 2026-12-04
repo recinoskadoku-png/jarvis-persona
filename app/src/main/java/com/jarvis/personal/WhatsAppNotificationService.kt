@@ -26,7 +26,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != "com.whatsapp") return
+        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
         val extras: Bundle = sbn.notification.extras ?: return
         val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val text = (
@@ -36,6 +36,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
 
         if (sender.isBlank() || text.isBlank()) return
         if (text.equals("新消息", ignoreCase = true)) return
+        WhatsAppReplyBridge.rememberNotification(sender, text)
 
         val replyAction = sbn.notification.actions
             ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
