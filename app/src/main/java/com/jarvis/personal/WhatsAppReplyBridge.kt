@@ -15,6 +15,22 @@ object WhatsAppReplyBridge {
     @Volatile private var remoteInput: RemoteInput? = null
     @Volatile var sender: String = ""
         private set
+    @Volatile var latestMessage: String = ""
+        private set
+
+    @Synchronized
+    fun rememberNotification(contact: String, message: String) {
+        if (contact.isNotBlank() && message.isNotBlank()) {
+            sender = contact
+            latestMessage = message
+        }
+    }
+
+    fun latestNotification(): Pair<String, String>? {
+        val contact = sender
+        val message = latestMessage
+        return if (contact.isNotBlank() && message.isNotBlank()) contact to message else null
+    }
 
     @Synchronized
     fun remember(action: android.app.Notification.Action, contact: String) {
