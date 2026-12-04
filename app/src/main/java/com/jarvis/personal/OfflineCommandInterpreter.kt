@@ -17,12 +17,12 @@ object OfflineCommandInterpreter {
         if (text.isBlank()) return text
 
         val polite = text
-            .replace(Regex("^(por favor |oye |puedes |podrias |me puedes |quisiera |quiero |necesito |me gustaria )"), "")
+            .replace(Regex("^(por favor |oye |puedes |podrias |me puedes |quisiera |necesito )"), "")
             .replace(Regex(" (por favor|cuando puedas|si puedes)$"), "")
             .trim()
 
         // Abrir aplicaciones: "quiero entrar a WhatsApp", "puedes iniciar YouTube".
-        Regex("^(?:entrar a|ir a|abreme|inicia|iniciar|abrir|abre) (?:la app de |la aplicacion de |la aplicacion |app )?(.+)$")
+        Regex("^(?:quiero abrir|me gustaria abrir|entrar a|ir a|abreme|inicia|iniciar|abrir|abre) (?:la app de |la aplicacion de |la aplicacion |app )?(.+)$")
             .find(polite)?.let { return "abre la aplicacion " + it.groupValues[1].trim() }
 
         // Música y reproducción: conserva el nombre solicitado como búsqueda.
@@ -88,7 +88,7 @@ object OfflineCommandInterpreter {
             val time = Regex("(?:a las|para las) .+$").find(polite)?.value.orEmpty()
             if (time.isNotBlank()) return "programa una alarma " + time
         }
-        Regex("^(?:llama|llamar|comunicate|marca) (?:por telefono )?(?:a )?(.+)$")
+        Regex("^(?:quiero llamar|llama|llamar|comunicate|marca) (?:por telefono )?(?:a )?(.+)$")
             .find(polite)?.let { return "llama a " + it.groupValues[1].trim() }
 
         if (polite.startsWith("manda un whatsapp a ") || polite.startsWith("envia un whatsapp a ") ||
