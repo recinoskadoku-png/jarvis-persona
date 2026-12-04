@@ -252,6 +252,19 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("rechaza llamada") || text.contains("cuelga llamada") || text == "cuelga" || text.contains("termina llamada") -> {
                 say(if (JarvisInCallService.endCall()) "De acuerdo, llamada finalizada." else "No hay una llamada activa para colgar.")
             }
+            text.startsWith("llama por whatsapp a ") || text.startsWith("llamar por whatsapp a ") ||
+                text.startsWith("haz una llamada por whatsapp a ") -> {
+                val contact = text.substringAfterLast(" a ").trim()
+                if (contact.isBlank()) say("Dime a quién quieres llamar por WhatsApp.")
+                else startWhatsAppCall(contact)
+                statusMessage = "Preparando llamada de WhatsApp"
+            }
+            text.startsWith("llama a ") && text.contains(" por whatsapp") -> {
+                val contact = text.removePrefix("llama a ").substringBefore(" por whatsapp").trim()
+                if (contact.isBlank()) say("Dime a quién quieres llamar por WhatsApp.")
+                else startWhatsAppCall(contact)
+                statusMessage = "Preparando llamada de WhatsApp"
+            }
             text.startsWith("llama a ") || text.startsWith("llamar a ") ||
                 text.startsWith("haz una llamada a ") || text.startsWith("quiero llamar a ") ||
                 text.startsWith("puedes llamar a ") || text.startsWith("llama por telefono a ") ||
@@ -707,7 +720,15 @@ class VoiceWakeService : Service(), RecognitionListener {
                         say("Mensaje enviado a $whatsappContactName.")
                     } else {
                         val opened = openPreparedWhatsApp(whatsappPhone, whatsappMessage)
-                        say(if (opened) "No había una respuesta rápida disponible para ese contacto. Abrí WhatsApp con el mensaje preparado; tendrás que pulsar Enviar." else "No pude preparar el mensaje en WhatsApp.")
+                        if (opened) {
+                            say("Abriendo el chat y pulsando Enviar si WhatsApp muestra el botón.")
+                            mainHandler.postDelayed({
+                                val sent = JarvisAccessibilityService.clickVisibleTextAny(
+                                    arrayOf("Enviar", "Send")
+                                )
+                                say(if (sent) "Listo. Pulsé Enviar en WhatsApp." else "WhatsApp está abierto con el mensaje preparado, pero no pude localizar Enviar. Revísalo y pulsa el botón manualmente.")
+                            }, 1800)
+                        } else say("No pude preparar el mensaje en WhatsApp.")
                     }
                     resetWhatsAppConversation()
                 }
@@ -749,6 +770,71 @@ class VoiceWakeService : Service(), RecognitionListener {
                 whatsappStep = 2
                 say("Encontré a $whatsappContactName. ¿Qué mensaje quieres enviarle?")
             }
+        }
+    }
+
+    private fun startWhatsAppCall(contactQuery: String) {
+        if (!JarvisAccessibilityService.isEnabled()) {
+            say("Para llamar por WhatsApp necesito que actives Accesibilidad de JARVIS en Ajustes.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            say("Necesito permiso de contactos para encontrar a esa persona.")
+            return
+        }
+        val matches = mutableListOf<Pair<String, String>>()
+        val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(contactQuery))
+        val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        try {
+            contentResolver.query(uri, projection, null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                val ni = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val pi = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(ni) ?: continue
+                    val phone = cursor.getString(pi) ?: continue
+                    if (matches.none { it.second == phone }) matches.add(name to phone)
+                }
+            }
+        } catch (_: SecurityException) {
+            say("No tengo permiso para leer tus contactos.")
+            return
+        }
+        if (matches.size != 1) {
+            say(if (matches.isEmpty()) "No encontré ese contacto." else "Encontré varios contactos. Dime su nombre completo.")
+            return
+        }
+        val (name, phone) = matches.first()
+        val digits = phone.filter { it.isDigit() }
+        val international = if (digits.length == 8) "503$digits" else digits
+        if (international.isBlank()) {
+            say("El número de ese contacto no parece válido.")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$international"))
+                .setPackage("com.whatsapp")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (intent.resolveActivity(packageManager) == null) {
+                say("No encuentro WhatsApp instalado.")
+                return
+            }
+            say("Abriendo el chat de $name. Intentaré iniciar la llamada de voz.")
+            startActivity(intent)
+            mainHandler.postDelayed({
+                val clicked = JarvisAccessibilityService.clickVisibleTextAny(
+                    arrayOf("Llamada de voz", "Voice call", "Llamar", "Call")
+                )
+                if (clicked) {
+                    mainHandler.postDelayed({
+                        JarvisAccessibilityService.clickVisibleTextAny(arrayOf("Llamar", "Call"))
+                    }, 700)
+                    say("He pulsado la opción de llamada. Comprueba que WhatsApp haya iniciado la llamada.")
+                } else {
+                    say("Abrí el chat de $name, pero no encontré el botón de llamada. Puedes tocar el teléfono en la parte superior.")
+                }
+            }, 1700)
+        } catch (_: Exception) {
+            say("No pude abrir el chat de WhatsApp.")
         }
     }
 
