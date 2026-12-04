@@ -250,9 +250,62 @@ class VoiceWakeService : Service(), RecognitionListener {
                 if (city.isNullOrBlank()) say("Dime la ciudad para consultar el clima.")
                 else fetchWeather(city)
             }
-            text.contains("pausa musica") || text.contains("pausar musica") || text.contains("deten la musica") -> {
+            text.contains("activar control del telefono") || text.contains("activar control del teléfono") ||
+                text.contains("configurar accesibilidad") || text.contains("controlar mis aplicaciones") -> {
+                say("Abriendo accesibilidad. Busca JARVIS, activa el servicio y acepta el permiso para controlar la pantalla.")
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { say("No pude abrir los ajustes de accesibilidad.") }
+            }
+            text == "atras" || text == "volver atras" || text == "regresa" -> {
+                say(if (JarvisAccessibilityService.global("back")) "Volviendo atrás." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
+            }
+            text == "inicio" || text == "ir al inicio" || text == "pantalla principal" -> {
+                say(if (JarvisAccessibilityService.global("home")) "Volviendo al inicio." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
+            }
+            text.contains("abre notificaciones") || text.contains("muestra notificaciones") -> {
+                say(if (JarvisAccessibilityService.global("notifications")) "Aquí tienes tus notificaciones." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
+            }
+            text.contains("ajustes rapidos") || text.contains("panel rapido") -> {
+                say(if (JarvisAccessibilityService.global("quick_settings")) "Abriendo los ajustes rápidos." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
+            }
+            text.contains("desplazate hacia abajo") || text == "baja la pantalla" || text == "desliza hacia abajo" -> {
+                say(if (JarvisAccessibilityService.scroll(true)) "Desplazando hacia abajo." else "No encontré una lista que pueda desplazar.")
+            }
+            text.contains("desplazate hacia arriba") || text == "sube la pantalla" || text == "desliza hacia arriba" -> {
+                say(if (JarvisAccessibilityService.scroll(false)) "Desplazando hacia arriba." else "No encontré una lista que pueda desplazar.")
+            }
+            text.startsWith("pulsa ") || text.startsWith("toca ") -> {
+                val label = text.removePrefix("pulsa ").removePrefix("toca ").trim()
+                say(if (label.isNotBlank() && JarvisAccessibilityService.clickVisibleText(label)) "Hecho." else "No encontré ese botón o elemento en la pantalla.")
+            }
+            text.contains("siguiente video") || text.contains("siguiente vídeo") || text.contains("pasa al siguiente video") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_NEXT)
+                if (!JarvisAccessibilityService.clickVisibleText("Siguiente")) { /* El reproductor puede gestionar la tecla multimedia. */ }
+                say("Pasando al siguiente video, si la aplicación lo permite.")
+            }
+            text.contains("video anterior") || text.contains("vídeo anterior") || text.contains("vuelve al video anterior") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                say("Volviendo al video anterior, si la aplicación lo permite.")
+            }
+            text.contains("pausa video") || text.contains("pausa el video") || text.contains("pausar video") ||
+                text.contains("pausa musica") || text.contains("pausar musica") || text.contains("deten la musica") -> {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PAUSE)
-                say("Pausando la música.")
+                say("Pausando la reproducción.")
+            }
+            text.contains("reanuda video") || text.contains("continua video") || text.contains("continúa video") ||
+                text.contains("reproduce video") || text.contains("reanuda musica") || text.contains("continua musica") ||
+                text.contains("reproduce musica") || text.contains("pon musica") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
+                say("Reanudando la reproducción.")
+            }
+            text.contains("adelanta") || text.contains("avanza el video") || text.contains("avanza el vídeo") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+                say("Intentando adelantar el video.")
+            }
+            text.contains("retrocede el video") || text.contains("retrocede el vídeo") || text.contains("vuelve unos segundos") -> {
+                dispatchMedia(KeyEvent.KEYCODE_MEDIA_REWIND)
+                say("Intentando retroceder el video.")
             }
             text.contains("siguiente cancion") || text.contains("siguiente canción") || text.contains("pasa la cancion") -> {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -262,9 +315,20 @@ class VoiceWakeService : Service(), RecognitionListener {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 say("Canción anterior.")
             }
-            text.contains("reanuda musica") || text.contains("continua musica") || text.contains("reproduce musica") || text.contains("pon musica") -> {
-                dispatchMedia(KeyEvent.KEYCODE_MEDIA_PLAY)
-                say("Reanudando la música.")
+            text.contains("sube volumen") || text.contains("aumenta volumen") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                say("Subiendo el volumen.")
+            }
+            text.contains("baja volumen") || text.contains("disminuye volumen") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                say("Bajando el volumen.")
+            }
+            text.contains("silencia el telefono") || text.contains("silencia el teléfono") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                say("Silenciando el audio multimedia.")
             }
             text.startsWith("busca video ") || text.startsWith("pon video ") || text.startsWith("reproduce video ") -> {
                 val query = text.substringAfter("video").trim()
