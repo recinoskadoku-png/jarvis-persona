@@ -14,13 +14,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -245,99 +255,120 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Top
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF35D9FF),
+                secondary = Color(0xFF1688C9),
+                background = Color(0xFF030914),
+                surface = Color(0xFF0B1B2B),
+                onBackground = Color(0xFFE5F8FF),
+                onSurface = Color(0xFFE5F8FF)
+            )) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF030914)) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(listOf(Color(0xFF071B30), Color(0xFF030914), Color(0xFF02060D)))
+                        )
                     ) {
-                        if (showAuthorizedApps) {
-                            AlertDialog(
-                                onDismissRequest = { showAuthorizedApps = false },
-                                title = { Text("Aplicaciones autorizadas") },
-                                text = {
-                                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                        Text("Marca las aplicaciones que JARVIS podrá abrir por voz.")
-                                        Spacer(Modifier.height(8.dp))
-                                        installedApps.forEach { (appPackage, appLabel) ->
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                Checkbox(
-                                                    checked = appPackage in authorizedPackages,
-                                                    onCheckedChange = { checked ->
-                                                        authorizedPackages = if (checked) authorizedPackages + appPackage else authorizedPackages - appPackage
-                                                    }
-                                                )
-                                                Text(appLabel, modifier = Modifier.weight(1f))
+                        Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (showAuthorizedApps) {
+                                AlertDialog(
+                                    onDismissRequest = { showAuthorizedApps = false },
+                                    title = { Text("Aplicaciones autorizadas") },
+                                    text = {
+                                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                            Text("Marca las aplicaciones que JARVIS podrá abrir por voz.")
+                                            Spacer(Modifier.height(8.dp))
+                                            installedApps.forEach { (appPackage, appLabel) ->
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                    Checkbox(
+                                                        checked = appPackage in authorizedPackages,
+                                                        onCheckedChange = { checked ->
+                                                            authorizedPackages = if (checked) authorizedPackages + appPackage else authorizedPackages - appPackage
+                                                        }
+                                                    )
+                                                    Text(appLabel, modifier = Modifier.weight(1f))
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
-                                            .edit().putStringSet("packages", authorizedPackages).apply()
-                                        showAuthorizedApps = false
-                                        reply = "Guardé " + authorizedPackages.size + " aplicaciones autorizadas. Di: Oye, JARVIS, abre y el nombre de la aplicación."
-                                        speak(reply)
-                                    }) { Text("GUARDAR") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showAuthorizedApps = false }) { Text("CERRAR") }
-                                }
-                            )
-                        }
-                        Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("ASISTENTE PERSONAL · VERSIÓN 3.0", style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    ensureContactsPermission()
-                                } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ACTIVAR MODO MANOS LIBRES") }
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("APLICACIONES AUTORIZADAS")
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Spacer(Modifier.height(28.dp))
-                        Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(20.dp)) {
-                                Text("TE ESCUCHÉ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(heard, style = MaterialTheme.typography.bodyLarge)
-                                Spacer(Modifier.height(18.dp))
-                                Text("JARVIS RESPONDE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(reply, style = MaterialTheme.typography.bodyLarge)
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
+                                                .edit().putStringSet("packages", authorizedPackages).apply()
+                                            showAuthorizedApps = false
+                                            reply = "Guardé " + authorizedPackages.size + " aplicaciones autorizadas. Di: Oye, JARVIS, abre y el nombre de la aplicación."
+                                            speak(reply)
+                                        }) { Text("GUARDAR") }
+                                    },
+                                    dismissButton = { TextButton(onClick = { showAuthorizedApps = false }) { Text("CERRAR") } }
+                                )
                             }
+                            Text("STARK INDUSTRIES", color = Color(0xFF6A9DB8), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                            Spacer(Modifier.height(5.dp))
+                            Text("J.A.R.V.I.S.", color = Color(0xFFE4F9FF), fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 6.sp)
+                            Text("PERSONAL AI SYSTEM  ·  V3.0", color = Color(0xFF35D9FF), fontSize = 10.sp, letterSpacing = 2.sp)
+                            Spacer(Modifier.height(20.dp))
+                            JarvisArcReactor(active = listening)
+                            Spacer(Modifier.height(10.dp))
+                            Text(if (listening) "ESCuchando".uppercase() else "SISTEMA EN LÍNEA", color = if (listening) Color(0xFF8FFFE0) else Color(0xFF35D9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                            Spacer(Modifier.height(22.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5535D9FF), RoundedCornerShape(18.dp)),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xCC0A1A2A))
+                            ) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("ENTRADA DE VOZ", color = Color(0xFF35D9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(heard, color = Color(0xFFD9F4FF), style = MaterialTheme.typography.bodyLarge)
+                                    Spacer(Modifier.height(16.dp))
+                                    Text("RESPUESTA DE JARVIS", color = Color(0xFF35D9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(reply, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Button(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        listening = true
+                                        launchSpeech(speechLauncher)
+                                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(58.dp),
+                                enabled = !listening,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), disabledContainerColor = Color(0xFF16445A))
+                            ) { Text(if (listening) "ESCUCHANDO…" else "◉   HABLAR CON JARVIS", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ensureContactsPermission()
+                                    else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("ACTIVAR MODO MANOS LIBRES", letterSpacing = 1.sp) }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = { showAuthorizedApps = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                                Text("APLICACIONES AUTORIZADAS", letterSpacing = 1.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    reply = "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, preparar mensajes con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes."
+                                    speak(reply)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("¿QUÉ PUEDES HACER?") }
+                            Spacer(Modifier.height(16.dp))
+                            Text("JARVIS · SISTEMA DE ASISTENCIA PERSONAL", color = Color(0xFF537D91), fontSize = 9.sp, letterSpacing = 1.5.sp)
+                            Spacer(Modifier.height(12.dp))
                         }
-                        Spacer(Modifier.height(26.dp))
-                        Button(
-                            onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    listening = true
-                                    launchSpeech(speechLauncher)
-                                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
-                            enabled = !listening
-                        ) { Text(if (listening) "ESCUCHANDO…" else "HABLAR CON JARVIS") }
-                        Spacer(Modifier.height(10.dp))
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                reply = "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, preparar mensajes con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes."
-                                speak(reply)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("¿QUÉ PUEDES HACER?") }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Para enviar un WhatsApp di: enviar mensaje por WhatsApp.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -496,5 +527,45 @@ class MainActivity : ComponentActivity() {
         speaker?.shutdown()
         speaker = null
         super.onDestroy()
+    }
+}
+
+
+@Composable
+private fun JarvisArcReactor(active: Boolean) {
+    val transition = rememberInfiniteTransition(label = "jarvis-reactor")
+    val rotation by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = if (active) 1800 else 6500, easing = LinearEasing)),
+        label = "reactor-rotation"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f, targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = if (active) 650 else 1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "reactor-pulse"
+    )
+    Box(Modifier.size(218.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = this.center
+            val radius = size.minDimension * 0.43f
+            drawCircle(Color(0x2235D9FF), radius = radius * pulse)
+            drawCircle(Color(0xFF35D9FF).copy(alpha = 0.65f), radius = radius, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(Color(0xFF1688C9).copy(alpha = 0.8f), radius = radius * 0.82f, style = Stroke(width = 1.dp.toPx()))
+            drawCircle(Color(0xFF7BEAFF).copy(alpha = 0.85f), radius = radius * 0.58f, style = Stroke(width = 3.dp.toPx()))
+            for (i in 0 until 12) {
+                val angle = Math.toRadians((i * 30.0) + rotation)
+                val inner = radius * 0.88f
+                val outer = radius * 0.98f
+                val sx = center.x + kotlin.math.cos(angle).toFloat() * inner
+                val sy = center.y + kotlin.math.sin(angle).toFloat() * inner
+                val ex = center.x + kotlin.math.cos(angle).toFloat() * outer
+                val ey = center.y + kotlin.math.sin(angle).toFloat() * outer
+                drawLine(Color(0xFF8DEBFF), androidx.compose.ui.geometry.Offset(sx, sy), androidx.compose.ui.geometry.Offset(ex, ey), strokeWidth = 3.dp.toPx())
+            }
+            drawCircle(Color(0xFF35D9FF).copy(alpha = 0.18f), radius = radius * 0.43f)
+            drawCircle(Color(0xFFB7F5FF), radius = radius * 0.22f)
+            drawCircle(Color.White, radius = radius * 0.10f)
+        }
+        Text("J", color = Color(0xFF073047), fontSize = 34.sp, fontWeight = FontWeight.Black)
     }
 }
