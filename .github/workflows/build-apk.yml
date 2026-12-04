@@ -1,6 +1,6 @@
 name: Build JARVIS APK
 # Supports manual runs and automatic builds on the JARVIS 3.0 branch.
-# Build trigger refresh after Kotlin scope fix.
+# Build trigger refresh after Kotlin scope fix and voice command normalization.
 on:
   workflow_dispatch:
   push:
