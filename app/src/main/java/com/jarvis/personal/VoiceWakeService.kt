@@ -250,12 +250,27 @@ class VoiceWakeService : Service(), RecognitionListener {
                 if (city.isNullOrBlank()) say("Dime la ciudad para consultar el clima.")
                 else fetchWeather(city)
             }
+            text == "estado de accesibilidad" || text == "verifica accesibilidad" ||
+                text == "comprueba accesibilidad" || text == "tengo accesibilidad" -> {
+                if (JarvisAccessibilityService.isEnabled()) {
+                    say("Accesibilidad está activa. Puedo interactuar con los elementos visibles y realizar gestos táctiles.")
+                } else {
+                    say("El servicio de accesibilidad de JARVIS está apagado. Voy a abrir los ajustes para que puedas activarlo.")
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) { say("No pude abrir los ajustes de accesibilidad.") }
+                }
+            }
             text.contains("activar control del telefono") || text.contains("activar control del teléfono") ||
                 text.contains("configurar accesibilidad") || text.contains("controlar mis aplicaciones") -> {
-                say("Abriendo accesibilidad. Busca JARVIS, activa el servicio y acepta el permiso para controlar la pantalla.")
-                try {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) { say("No pude abrir los ajustes de accesibilidad.") }
+                if (JarvisAccessibilityService.isEnabled()) {
+                    say("Accesibilidad ya está activa. Estoy listo para controlar los elementos permitidos de la pantalla.")
+                } else {
+                    say("Abriendo accesibilidad. Busca JARVIS, activa el servicio y acepta el permiso para controlar la pantalla.")
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) { say("No pude abrir los ajustes de accesibilidad.") }
+                }
             }
             text == "atras" || text == "volver atras" || text == "vuelve atras" || text == "retrocede" || text == "regresa" -> {
                 say(if (JarvisAccessibilityService.global("back")) "Volviendo atrás." else "Activa el servicio de accesibilidad de JARVIS para usar ese control.")
