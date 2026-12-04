@@ -617,7 +617,13 @@ class VoiceWakeService : Service(), RecognitionListener {
             else -> return false
         }
         val requestedName = command.removePrefix(prefix).trim()
-        if (requestedName.isBlank()) return false
+            .removePrefix("la aplicacion ").removePrefix("la aplicación ")
+            .removePrefix("aplicacion ").removePrefix("aplicación ")
+            .removePrefix("app ").removePrefix("la app ").trim()
+        if (requestedName.isBlank()) {
+            say("Dime qué aplicación quieres abrir.")
+            return true
+        }
         val allowed = getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
             .getStringSet("packages", emptySet()).orEmpty()
         if (allowed.isEmpty()) {
@@ -625,11 +631,25 @@ class VoiceWakeService : Service(), RecognitionListener {
             return true
         }
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val target = packageManager.queryIntentActivities(launcher, 0).firstOrNull { info ->
-            info.activityInfo?.packageName in allowed && normalize(info.loadLabel(packageManager).toString()) == requestedName
+        val candidates = packageManager.queryIntentActivities(launcher, 0)
+            .filter { it.activityInfo?.packageName in allowed }
+            .map { info -> info to normalize(info.loadLabel(packageManager).toString()) }
+        val wanted = normalize(requestedName)
+        fun score(label: String): Int {
+            if (label == wanted) return 1000
+            if (label.startsWith(wanted) || wanted.startsWith(label)) return 700
+            if (label.contains(wanted) || wanted.contains(label)) return 500
+            val wantedWords = wanted.split(" ").filter { it.length > 1 }.toSet()
+            val labelWords = label.split(" ").filter { it.length > 1 }.toSet()
+            if (wantedWords.isEmpty() || labelWords.isEmpty()) return 0
+            val overlap = wantedWords.intersect(labelWords).size
+            return (overlap * 100) / maxOf(wantedWords.size, labelWords.size)
         }
-        if (target == null) {
-            say("No encuentro una aplicación autorizada con ese nombre. Revisa la lista en JARVIS.")
+        val ranked = candidates.map { it.first to score(it.second) }
+            .filter { it.second >= 50 }.sortedByDescending { it.second }
+        val target = ranked.firstOrNull()?.first
+        if (target == null || (ranked.size > 1 && ranked[0].second == ranked[1].second)) {
+            say(if (ranked.size > 1) "Encontré varias aplicaciones parecidas. Di el nombre más completo." else "No encuentro una aplicación autorizada con ese nombre. Revisa la lista en JARVIS.")
             return true
         }
         if (!Settings.canDrawOverlays(this) || floatingIndicator == null) {
