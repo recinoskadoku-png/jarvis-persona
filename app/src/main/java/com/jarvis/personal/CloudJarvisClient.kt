@@ -53,7 +53,6 @@ object CloudJarvisClient {
 
     fun speak(context: Context, text: String, voice: String, fallback: () -> Unit) {
         executor.execute {
-            var audioFile: File? = null
             try {
                 require(API_KEY.isNotBlank()) { "Supabase key missing" }
                 val token = anonymousSession()
@@ -85,10 +84,9 @@ object CloudJarvisClient {
                 val encoded = json.optString("audioBase64")
                 require(encoded.isNotBlank()) { "Gemini returned no audio" }
                 val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                audioFile = File(context.cacheDir, "jarvis_voice_${System.nanoTime()}.wav").apply {
+                val fileToPlay = File(context.cacheDir, "jarvis_voice_${System.nanoTime()}.wav").apply {
                     writeBytes(bytes)
                 }
-                val fileToPlay = audioFile
                 Handler(Looper.getMainLooper()).post {
                     try {
                         val next = MediaPlayer()
