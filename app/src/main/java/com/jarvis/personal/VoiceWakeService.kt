@@ -441,6 +441,35 @@ class VoiceWakeService : Service(), RecognitionListener {
                 dispatchMedia(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 say("Canción anterior.")
             }
+            (text.contains("volumen de jarvis") || text.contains("voz de jarvis") ||
+                text.contains("volumen del asistente") || text.contains("voz del asistente")) &&
+                (text.contains("sube") || text.contains("subir") || text.contains("aumenta") ||
+                    text.contains("mas fuerte") || text.contains("mas alto") || text.contains("eleva")) -> {
+                val steps = Regex("(\\d+)").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+                val level = CloudJarvisClient.changeVoiceVolume(this, steps * 10)
+                say("Volumen de mi voz al $level por ciento.")
+            }
+            (text.contains("volumen de jarvis") || text.contains("voz de jarvis") ||
+                text.contains("volumen del asistente") || text.contains("voz del asistente")) &&
+                (text.contains("baja") || text.contains("bajar") || text.contains("disminuye") ||
+                    text.contains("mas bajo") || text.contains("mas suave") || text.contains("reduce")) -> {
+                val steps = Regex("(\\d+)").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+                val level = CloudJarvisClient.changeVoiceVolume(this, -steps * 10)
+                say("Volumen de mi voz al $level por ciento.")
+            }
+            (text.contains("volumen de jarvis") || text.contains("voz de jarvis") ||
+                text.contains("volumen del asistente") || text.contains("voz del asistente")) &&
+                (text.contains("silencia") || text.contains("silenciar") || text.contains("mute")) -> {
+                CloudJarvisClient.setVoiceVolume(this, 0)
+                say("He silenciado únicamente mi voz.")
+            }
+            (text.contains("volumen de jarvis") || text.contains("voz de jarvis") ||
+                text.contains("volumen del asistente") || text.contains("voz del asistente")) &&
+                Regex("\\b\\d{1,3}\\b").containsMatchIn(text) -> {
+                val requested = Regex("\\b(\\d{1,3})\\b").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 100
+                val level = CloudJarvisClient.setVoiceVolume(this, requested)
+                say("Volumen de mi voz ajustado al $level por ciento.")
+            }
             (text.contains("volumen") || text.contains("sonido")) &&
                 (text.contains("sube") || text.contains("subir") || text.contains("aumenta") ||
                     text.contains("mas fuerte") || text.contains("mas alto") || text.contains("eleva")) -> {
@@ -1061,7 +1090,9 @@ class VoiceWakeService : Service(), RecognitionListener {
             val result = tts?.speak(
                 message,
                 TextToSpeech.QUEUE_FLUSH,
-                null,
+                android.os.Bundle().apply {
+                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
+                },
                 "jarvis_fast_reply"
             ) ?: TextToSpeech.ERROR
             if (result == TextToSpeech.SUCCESS) return
@@ -1077,7 +1108,9 @@ class VoiceWakeService : Service(), RecognitionListener {
                 val result = tts?.speak(
                     message,
                     TextToSpeech.QUEUE_FLUSH,
-                    null,
+                    android.os.Bundle().apply {
+                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
+                    },
                     "jarvis_wake_reply"
                 ) ?: TextToSpeech.ERROR
                 if (result == TextToSpeech.ERROR) {
