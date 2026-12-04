@@ -155,6 +155,50 @@ class JarvisAccessibilityService : AccessibilityService() {
             return dispatchWithRetry(service, gesture)
         }
 
+        fun playFirstYouTubeMusicResult(): Boolean {
+            val service = active ?: return false
+            val root = service.rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != "com.google.android.apps.youtube.music") return false
+            val metrics = service.resources.displayMetrics
+            val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels.toLong()
+            var best: AccessibilityNodeInfo? = null
+            var bestTop = Int.MAX_VALUE
+            var bestArea = 0L
+            fun inspect(node: AccessibilityNodeInfo) {
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                val area = bounds.width().toLong() * bounds.height().toLong()
+                val label = (node.text?.toString() + " " + node.contentDescription?.toString()).trim()
+                val inResults = bounds.top > metrics.heightPixels * 0.16 &&
+                    bounds.top < metrics.heightPixels * 0.78 &&
+                    bounds.width() > metrics.widthPixels * 0.45 &&
+                    area > screenArea / 18 &&
+                    label.isNotBlank()
+                if (node.isVisibleToUser && node.isEnabled && node.isClickable && inResults &&
+                    (bounds.top < bestTop || (bounds.top == bestTop && area > bestArea))) {
+                    best = AccessibilityNodeInfo.obtain(node)
+                    bestTop = bounds.top
+                    bestArea = area
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let(::inspect)
+            }
+            inspect(root)
+            var target = best
+            while (target != null) {
+                if (target.isEnabled && target.isClickable &&
+                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                target = target.parent
+            }
+            val bounds = android.graphics.Rect()
+            best?.getBoundsInScreen(bounds)
+            if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+            val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
+                .build()
+            return dispatchWithRetry(service, gesture)
+        }
+
         fun clickVisibleText(text: String): Boolean {
             val service = active ?: return false
             val root = service.rootInActiveWindow ?: return false
