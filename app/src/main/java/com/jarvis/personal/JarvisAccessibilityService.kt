@@ -3,6 +3,8 @@ package com.jarvis.personal
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -13,6 +15,27 @@ import android.view.accessibility.AccessibilityNodeInfo
 class JarvisAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var active: JarvisAccessibilityService? = null
+        private val gestureHandler = Handler(Looper.getMainLooper())
+
+        private fun dispatchWithRetry(
+            service: JarvisAccessibilityService,
+            gesture: GestureDescription,
+            retriesLeft: Int = 1
+        ): Boolean {
+            return service.dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription) { }
+
+                override fun onCancelled(gestureDescription: GestureDescription) {
+                    if (retriesLeft > 0) {
+                        gestureHandler.postDelayed({
+                            if (active === service) {
+                                dispatchWithRetry(service, gesture, retriesLeft - 1)
+                            }
+                        }, 250)
+                    }
+                }
+            }, null)
+        }
 
         fun isEnabled(): Boolean = active != null
 
@@ -68,7 +91,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
                 .build()
-            return service.dispatchGesture(gesture, null, null)
+            return dispatchWithRetry(service, gesture)
         }
 
         fun swipe(direction: String): Boolean {
@@ -87,29 +110,15 @@ class JarvisAccessibilityService : AccessibilityService() {
                 }
             }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 450))
                 .build()
             return service.dispatchGesture(gesture, null, null)
         }
 
         fun scroll(forward: Boolean): Boolean {
-            val service = active ?: return false
-            val root = service.rootInActiveWindow
-            if (root != null) {
-                val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                fun visit(node: AccessibilityNodeInfo): Boolean {
-                    if (node.isScrollable && node.performAction(action)) return true
-                    for (i in 0 until node.childCount) {
-                        val child = node.getChild(i) ?: continue
-                        if (visit(child)) return true
-                    }
-                    return false
-                }
-                if (visit(root)) return true
-            }
+            // A direct swipe works across more app layouts than ACTION_SCROLL, which
+            // can report success even when the visible screen does not move.
             return swipe(if (forward) "down" else "up")
-
         }
     }
 
