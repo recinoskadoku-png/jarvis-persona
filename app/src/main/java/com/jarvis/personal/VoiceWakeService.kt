@@ -40,6 +40,21 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 import java.util.concurrent.Executors
 
+private fun configureNaturalSpanishVoice(tts: TextToSpeech?) {
+    if (tts == null) return
+    val spanishVoices = tts.voices.orEmpty().filter { it.locale.language == "es" }
+    val masculine = spanishVoices.firstOrNull { voice ->
+        val name = voice.name.lowercase(Locale.ROOT)
+        name.contains("male") || name.contains("masculino") || name.contains("hombre")
+    }
+    val selected = masculine
+        ?: spanishVoices.filterNot { it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
+        ?: spanishVoices.maxByOrNull { it.quality }
+    if (selected != null) tts.voice = selected else tts.language = Locale("es", "SV")
+    tts.setSpeechRate(0.94f)
+    tts.setPitch(0.96f)
+}
+
 class VoiceWakeService : Service(), RecognitionListener {
     companion object {
         const val ACTION_START = "com.jarvis.personal.VOICE_START"
