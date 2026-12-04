@@ -252,8 +252,12 @@ class VoiceWakeService : Service(), RecognitionListener {
             text.contains("rechaza llamada") || text.contains("cuelga llamada") || text == "cuelga" || text.contains("termina llamada") -> {
                 say(if (JarvisInCallService.endCall()) "De acuerdo, llamada finalizada." else "No hay una llamada activa para colgar.")
             }
-            text.startsWith("llama a ") || text.startsWith("llamar a ") || text.startsWith("haz una llamada a ") -> {
+            text.startsWith("llama a ") || text.startsWith("llamar a ") ||
+                text.startsWith("haz una llamada a ") || text.startsWith("quiero llamar a ") ||
+                text.startsWith("puedes llamar a ") || text.startsWith("llama por telefono a ") ||
+                text.startsWith("marca a ") || text.startsWith("comunicate con ") -> {
                 val contactQuery = text.substringAfterLast(" a ").trim()
+                    .ifBlank { text.removePrefix("comunicate con ").trim() }
                 if (contactQuery.isBlank()) say("Dime el nombre del contacto al que quieres llamar.")
                 else handleCallConversation(contactQuery)
                 statusMessage = "Preparando llamada telefónica"
@@ -383,8 +387,10 @@ class VoiceWakeService : Service(), RecognitionListener {
             }
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
-            (text.contains("whatsapp") || text.contains("mensaje")) &&
-                (text.contains("enviar") || text.contains("envia") || text.contains("manda")) -> {
+            (text.contains("whatsapp") || text.contains("mensaje") || text.contains("mensajito")) &&
+                (text.contains("enviar") || text.contains("envia") || text.contains("enviale") ||
+                    text.contains("manda") || text.contains("mandale") || text.contains("escribe") ||
+                    text.contains("escribile") || text.contains("dile")) -> {
                 if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                     say("Necesito permiso de contactos. Abre JARVIS y concede ese permiso para buscar a quién enviar el mensaje.")
                     statusMessage = "Falta permiso de contactos para WhatsApp por voz"
