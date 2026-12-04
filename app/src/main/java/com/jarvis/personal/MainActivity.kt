@@ -47,6 +47,22 @@ class MainActivity : ComponentActivity() {
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
 
+            val handsFreePermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                    } else startService(serviceIntent)
+                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
+                    speak(reply)
+                } else {
+                    reply = "Necesito permiso del micrófono para activar el modo manos libres."
+                    speak(reply)
+                }
+            }
+
             val contactsPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -206,6 +222,20 @@ class MainActivity : ComponentActivity() {
                             enabled = !listening
                         ) { Text(if (listening) "ESCUCHANDO…" else "HABLAR CON JARVIS") }
                         Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                                    } else startService(serviceIntent)
+                                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
+                                    speak(reply)
+                                } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ACTIVAR MODO MANOS LIBRES") }
+                        Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
                                 reply = "Puedo comenzar tu día diciéndote la fecha y la hora, activar el modo comunicación abriendo WhatsApp, preparar mensajes con tu confirmación, abrir YouTube, la cámara, el navegador y ajustes."
