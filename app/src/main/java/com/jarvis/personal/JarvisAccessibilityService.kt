@@ -112,7 +112,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, 450))
                 .build()
-            return service.dispatchGesture(gesture, null, null)
+            return dispatchWithRetry(service, gesture)
         }
 
         fun scroll(forward: Boolean): Boolean {
