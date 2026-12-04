@@ -15,6 +15,10 @@ import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -51,6 +55,10 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var tts: TextToSpeech? = null
     @Volatile private var waitingForCommand = false
     @Volatile private var speaking = false
+    private var whatsappStep = 0
+    private var whatsappContactName = ""
+    private var whatsappPhone = ""
+    private var whatsappMessage = ""
     private var windowManager: WindowManager? = null
     private var floatingIndicator: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -163,6 +171,10 @@ class VoiceWakeService : Service(), RecognitionListener {
     private fun handleRecognized(original: String) {
         if (speaking) return
         val text = normalize(original)
+        if (whatsappStep > 0) {
+            handleWhatsAppConversation(original, text)
+            return
+        }
         if (!waitingForCommand) {
             if (text.contains("oye jarvis") || text.contains("oi jarvis") || text.contains("hey jarvis")) {
                 waitingForCommand = true
@@ -177,6 +189,20 @@ class VoiceWakeService : Service(), RecognitionListener {
         when {
             text.contains("hora") -> say("Son las " + java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date()))
             text.contains("fecha") || text.contains("que dia") -> say("Hoy es " + java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date()))
+            (text.contains("whatsapp") || text.contains("mensaje")) &&
+                (text.contains("enviar") || text.contains("envia") || text.contains("manda")) -> {
+                if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    say("Necesito permiso de contactos. Abre JARVIS y concede ese permiso para buscar a quién enviar el mensaje.")
+                    statusMessage = "Falta permiso de contactos para WhatsApp por voz"
+                } else {
+                    val contact = Regex("(?:a|para) (.+)$").find(text)?.groupValues?.getOrNull(1).orEmpty()
+                    if (contact.isBlank()) {
+                        whatsappStep = 1
+                        say("¿A qué contacto quieres enviar el WhatsApp? Dime su nombre.")
+                    } else resolveWhatsAppContact(contact)
+                    statusMessage = "Preparando WhatsApp por voz"
+                }
+            }
             text.contains("whatsapp") || text.contains("modo comunicacion") -> {
                 if (Settings.canDrawOverlays(this) && floatingIndicator != null) {
                     say("Abriendo WhatsApp.")
@@ -211,6 +237,92 @@ class VoiceWakeService : Service(), RecognitionListener {
         updateNotification(statusMessage)
     }
 
+
+    private fun handleWhatsAppConversation(original: String, text: String) {
+        when (whatsappStep) {
+            1 -> resolveWhatsAppContact(text)
+            2 -> {
+                whatsappMessage = original.trim()
+                if (whatsappMessage.isBlank()) say("No entendí el mensaje. Dímelo otra vez.")
+                else {
+                    whatsappStep = 3
+                    say("El mensaje para $whatsappContactName dice: $whatsappMessage. ¿Autorizas que lo envíe? Di sí, autorizo, o no.")
+                }
+            }
+            3 -> when {
+                text == "si" || text.contains("autorizo") || text.contains("confirmo") -> {
+                    val currentSender = normalize(WhatsAppReplyBridge.sender)
+                    val target = normalize(whatsappContactName)
+                    val sentByNotification = WhatsAppReplyBridge.hasReplyAction() &&
+                        currentSender.isNotBlank() && (currentSender == target || currentSender.contains(target) || target.contains(currentSender)) &&
+                        WhatsAppReplyBridge.sendReply(this, whatsappMessage)
+                    if (sentByNotification) {
+                        say("Mensaje enviado a $whatsappContactName.")
+                    } else {
+                        val opened = openPreparedWhatsApp(whatsappPhone, whatsappMessage)
+                        say(if (opened) "No había una respuesta rápida disponible para ese contacto. Abrí WhatsApp con el mensaje preparado; tendrás que pulsar Enviar." else "No pude preparar el mensaje en WhatsApp.")
+                    }
+                    resetWhatsAppConversation()
+                }
+                text == "no" || text.contains("cancelar") -> {
+                    resetWhatsAppConversation()
+                    say("De acuerdo. No envié el mensaje.")
+                }
+                else -> say("Di sí, autorizo, para enviarlo, o no para cancelar.")
+            }
+        }
+        updateNotification(if (whatsappStep == 0) "Escuchando «Oye, JARVIS» · reconocimiento sin conexión" else "JARVIS está preparando un WhatsApp")
+    }
+
+    private fun resolveWhatsAppContact(query: String) {
+        val matches = mutableListOf<Pair<String, String>>()
+        val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(query))
+        val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        try {
+            contentResolver.query(uri, projection, null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex) ?: continue
+                    val number = cursor.getString(numberIndex) ?: continue
+                    if (matches.none { it.second == number }) matches.add(name to number)
+                }
+            }
+        } catch (_: SecurityException) {
+            whatsappStep = 0
+            say("No tengo permiso para leer tus contactos. Abre JARVIS y concede el permiso de contactos.")
+            return
+        }
+        when {
+            matches.isEmpty() -> { whatsappStep = 1; say("No encontré ese contacto. Dime su nombre completo.") }
+            matches.size > 1 -> { whatsappStep = 1; say("Encontré varios contactos. Dime su nombre y apellido.") }
+            else -> {
+                whatsappContactName = matches[0].first
+                whatsappPhone = matches[0].second
+                whatsappStep = 2
+                say("Encontré a $whatsappContactName. ¿Qué mensaje quieres enviarle?")
+            }
+        }
+    }
+
+    private fun openPreparedWhatsApp(phone: String, message: String): Boolean {
+        val digits = phone.filter { it.isDigit() }
+        val international = when { digits.length == 8 -> "503$digits"; digits.startsWith("503") -> digits; else -> digits }
+        if (international.isBlank() || message.isBlank()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$international?text=" + Uri.encode(message)))
+                .setPackage("com.whatsapp")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (intent.resolveActivity(packageManager) == null) false else { startActivity(intent); true }
+        } catch (_: Exception) { false }
+    }
+
+    private fun resetWhatsAppConversation() {
+        whatsappStep = 0
+        whatsappContactName = ""
+        whatsappPhone = ""
+        whatsappMessage = ""
+    }
 
     private fun showFloatingIndicator() {
         if (!Settings.canDrawOverlays(this) || floatingIndicator != null) return
