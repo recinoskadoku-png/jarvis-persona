@@ -59,7 +59,7 @@ private fun configureNaturalSpanishVoice(tts: TextToSpeech?) {
         ?: spanishVoices.filterNot { it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
         ?: spanishVoices.maxByOrNull { it.quality }
     if (selected != null) tts.voice = selected else tts.language = Locale("es", "SV")
-    tts.setSpeechRate(0.94f)
+    tts.setSpeechRate(1.0f)
     tts.setPitch(0.96f)
 }
 
@@ -138,9 +138,9 @@ class VoiceWakeService : Service(), RecognitionListener {
             if (!File(modelDir, "conf").exists()) downloadAndExtract(modelDir)
             model = Model(modelDir.absolutePath)
             val recognizer = Recognizer(model, 16000.0f)
-            // Espera un poco más de silencio antes de cerrar una frase: evita cortar
-            // comandos largos cuando el usuario hace pausas naturales al hablar.
-            recognizer.setEndpointerMode(2) // LONG
+            // Modo MEDIUM: reduce la espera al final de cada orden sin ser tan
+            // agresivo como SHORT, que puede cortar frases con pausas naturales.
+            recognizer.setEndpointerMode(1) // MEDIUM
             speech = SpeechService(recognizer, 16000.0f)
             attachAudioFilters(speech)
             speech?.startListening(this)
@@ -219,8 +219,25 @@ class VoiceWakeService : Service(), RecognitionListener {
         val text = parseText(hypothesis) ?: return
         handleRecognized(text)
     }
-    // No activamos por resultados parciales: esperamos la huella de voz del resultado final.
-    override fun onPartialResult(hypothesis: String?) { }
+    // Detecta la palabra de activación en cuanto aparece en el resultado parcial.
+    // Así JARVIS puede empezar a responder sin esperar el cierre completo de la frase.
+    override fun onPartialResult(hypothesis: String?) {
+        val partial = parsePartialText(hypothesis) ?: return
+        val normalized = normalize(partial)
+        if (!conversationActive && !waitingForCommand && !speaking &&
+            (normalized == "jarvis" || normalized.endsWith(" jarvis"))) {
+            activateWakeWord()
+        }
+    }
+
+    @Synchronized
+    private fun activateWakeWord() {
+        if (conversationActive || waitingForCommand || speaking) return
+        waitingForCommand = true
+        conversationActive = true
+        say("Te escucho.")
+        updateNotification("JARVIS está activo · conversación continua")
+    }
     override fun onFinalResult(hypothesis: String?) {
         val text = parseText(hypothesis) ?: return
         handleRecognized(text)
@@ -258,10 +275,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         }
         if (!conversationActive && !waitingForCommand) {
             if (text == "jarvis" || text.endsWith(" jarvis")) {
-                waitingForCommand = true
-                conversationActive = true
-                say("Te escucho.")
-                updateNotification("JARVIS está activo · conversación continua")
+                activateWakeWord()
             }
             return
         }
