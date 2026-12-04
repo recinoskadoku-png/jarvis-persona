@@ -202,6 +202,21 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text("J.A.R.V.I.S.", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                         Text("ASISTENTE PERSONAL · VERSIÓN 3.0", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(16.dp))
+                        OutlinedButton(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                                    } else startService(serviceIntent)
+                                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
+                                    speak(reply)
+                                } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ACTIVAR MODO MANOS LIBRES") }
+                        Spacer(Modifier.height(16.dp))
                         Spacer(Modifier.height(28.dp))
                         Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(20.dp)) {
@@ -224,19 +239,6 @@ class MainActivity : ComponentActivity() {
                             enabled = !listening
                         ) { Text(if (listening) "ESCUCHANDO…" else "HABLAR CON JARVIS") }
                         Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                        ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
-                                    } else startService(serviceIntent)
-                                    reply = "Activando modo manos libres. La primera vez descargaré el modelo de voz en español."
-                                    speak(reply)
-                                } else handsFreePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ACTIVAR MODO MANOS LIBRES") }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
