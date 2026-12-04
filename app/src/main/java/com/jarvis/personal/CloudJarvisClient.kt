@@ -1,6 +1,12 @@
 package com.jarvis.personal
 
+import android.content.Context
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -42,6 +48,71 @@ object CloudJarvisClient {
                 null
             }
             callback(answer)
+        }
+    }
+
+    fun speak(context: Context, text: String, voice: String, fallback: () -> Unit) {
+        executor.execute {
+            var audioFile: File? = null
+            try {
+                require(API_KEY.isNotBlank()) { "Supabase key missing" }
+                val token = anonymousSession()
+                val connection = (URL("$BASE_URL/functions/v1/jarvis-ai").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 70000
+                    doOutput = true
+                    setRequestProperty("apikey", API_KEY)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val json = try {
+                    connection.outputStream.use {
+                        it.write(JSONObject()
+                            .put("action", "speak")
+                            .put("text", text.take(1500))
+                            .put("voice", voice)
+                            .toString().toByteArray(Charsets.UTF_8))
+                    }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (code !in 200..299) throw IllegalStateException("Gemini TTS HTTP $code")
+                    JSONObject(body)
+                } finally {
+                    connection.disconnect()
+                }
+                val encoded = json.optString("audioBase64")
+                require(encoded.isNotBlank()) { "Gemini returned no audio" }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                audioFile = File(context.cacheDir, "jarvis_voice_${System.nanoTime()}.wav").apply {
+                    writeBytes(bytes)
+                }
+                val fileToPlay = audioFile
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        val next = MediaPlayer()
+                        next.setDataSource(fileToPlay.absolutePath)
+                        next.setOnPreparedListener { it.start() }
+                        next.setOnCompletionListener {
+                            it.release()
+                            fileToPlay.delete()
+                        }
+                        next.setOnErrorListener { mp, _, _ ->
+                            mp.release()
+                            fileToPlay.delete()
+                            fallback()
+                            true
+                        }
+                        next.prepareAsync()
+                    } catch (_: Exception) {
+                        fileToPlay.delete()
+                        fallback()
+                    }
+                }
+            } catch (_: Exception) {
+                Handler(Looper.getMainLooper()).post { fallback() }
+            }
         }
     }
 
