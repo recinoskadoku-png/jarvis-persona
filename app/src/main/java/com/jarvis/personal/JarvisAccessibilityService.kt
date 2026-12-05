@@ -39,6 +39,36 @@ class JarvisAccessibilityService : AccessibilityService() {
 
         fun isEnabled(): Boolean = active != null
 
+        /** Lee solo el texto que la aplicación actualmente visible expone mediante Accesibilidad. */
+        fun captureVisibleScreen(): Pair<String, String>? {
+            val service = active ?: return null
+            val root = service.rootInActiveWindow ?: return null
+            val packageName = root.packageName?.toString().orEmpty()
+            if (packageName.isBlank() || packageName == service.packageName) return null
+            val values = LinkedHashSet<String>()
+            var total = 0
+            fun inspect(node: AccessibilityNodeInfo) {
+                if (values.size >= 180 || total >= 9000) return
+                if (node.isVisibleToUser) {
+                    val text = node.text?.toString()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                    val desc = node.contentDescription?.toString()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                    for (value in listOf(text, desc)) {
+                        if (value.length in 3..500 && values.add(value)) total += value.length
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    if (values.size >= 180 || total >= 9000) break
+                    node.getChild(i)?.let(::inspect)
+                }
+            }
+            inspect(root)
+            if (values.isEmpty()) return null
+            val appName = try {
+                service.packageManager.getApplicationLabel(service.packageManager.getApplicationInfo(packageName, 0)).toString()
+            } catch (_: Exception) { packageName.substringAfterLast('.') }
+            return appName to values.joinToString("\n").take(9000)
+        }
+
         fun global(action: String): Boolean {
             val service = active ?: return false
             val globalAction = when (action) {
