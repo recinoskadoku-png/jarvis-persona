@@ -91,6 +91,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var callStep = 0
     @Volatile private var sequenceRunning = false
     private val commandSequence = mutableListOf<String>()
+    private val conversationHistory = mutableListOf<Pair<String, String>>()
     private var sequenceIndex = 0
     private var windowManager: WindowManager? = null
     private var floatingIndicator: TextView? = null
@@ -236,6 +237,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     @Synchronized
     private fun activateWakeWord() {
         if (conversationActive || waitingForCommand || speaking) return
+        synchronized(conversationHistory) { conversationHistory.clear() }
         waitingForCommand = true
         conversationActive = true
         say("Te escucho.")
@@ -263,6 +265,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         if (text in setOf("terminar conversacion", "cerrar conversacion", "finalizar conversacion", "adios jarvis", "hasta luego jarvis", "duerme jarvis")) {
             conversationActive = false
             waitingForCommand = false
+            synchronized(conversationHistory) { conversationHistory.clear() }
             whatsappStep = 0
             say("De acuerdo. Cierro la conversación y vuelvo a esperar la palabra Jarvis.")
             updateNotification("Esperando «JARVIS» · reconocimiento rápido sin conexión")
@@ -581,14 +584,19 @@ class VoiceWakeService : Service(), RecognitionListener {
                 if (!openAuthorizedApp(text)) {
                     val localReply = JarvisPersonality.offlineReply(original)
                     if (localReply != null) {
+                        rememberConversationTurn(original, localReply)
                         say(localReply)
                     } else {
                         speaking = true
                         speech?.setPause(true)
                         tts?.speak("Un momento, estoy consultando.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_thinking")
-                        CloudJarvisClient.ask(original) { cloudReply ->
+                        val recentContext = synchronized(conversationHistory) { conversationHistory.toList() }
+                        CloudJarvisClient.ask(original, recentContext) { cloudReply ->
                             mainHandler.post {
-                                if (!cloudReply.isNullOrBlank()) say(cloudReply)
+                                if (!cloudReply.isNullOrBlank()) {
+                                    rememberConversationTurn(original, cloudReply)
+                                    say(cloudReply)
+                                }
                                 else say("No pude conectar con mi cerebro en la nube. Inténtalo de nuevo cuando tengas internet.")
                             }
                         }
@@ -1224,6 +1232,12 @@ class VoiceWakeService : Service(), RecognitionListener {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
 
+    private fun rememberConversationTurn(userText: String, assistantText: String) {
+        synchronized(conversationHistory) {
+            conversationHistory.add(userText.take(1000) to assistantText.take(1500))
+            while (conversationHistory.size > 6) conversationHistory.removeAt(0)
+        }
+    }
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace("\\p{Mn}+".toRegex(), "")
@@ -1270,6 +1284,7 @@ class VoiceWakeService : Service(), RecognitionListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        synchronized(conversationHistory) { conversationHistory.clear() }
         removeFloatingIndicator()
         mainHandler.removeCallbacksAndMessages(null)
         speech?.stop()
