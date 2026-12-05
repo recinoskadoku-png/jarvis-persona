@@ -72,6 +72,15 @@ class WhatsAppNotificationService : NotificationListenerService() {
             }
         }
 
+        // Guardar un historial local para responder preguntas sobre el día.
+        // Solo contiene el texto visible en notificaciones permitidas por Android.
+        if (body.isNotBlank()) {
+            val appLabel = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+            } catch (_: Exception) { sbn.packageName.substringAfterLast('.') }
+            DailyPlanJournal.remember(this, appLabel, title, body, sbn.postTime)
+        }
+
         // Guardar acción de respuesta rápida para comandos de voz confirmados.
         if (replyAction != null && title.isNotBlank()) {
             GenericReplyBridge.remember(sbn.packageName, title, replyAction)
