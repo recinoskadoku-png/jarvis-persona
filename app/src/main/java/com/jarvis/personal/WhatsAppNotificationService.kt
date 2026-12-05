@@ -3,16 +3,20 @@ package com.jarvis.personal
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.RemoteInput
-import android.content.Intent
-import android.speech.tts.TextToSpeech
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import java.util.Locale
 
+/**
+ * Local, opt-in notification reader.
+ * Notification access is granted/revoked by the user in Android Settings.
+ * Notification text is spoken locally and is not forwarded to the cloud.
+ */
 class WhatsAppNotificationService : NotificationListenerService() {
     private var tts: TextToSpeech? = null
-    private var ready = false
+    @Volatile private var ready = false
+    private val recentlyAnnounced = LinkedHashSet<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -20,35 +24,79 @@ class WhatsAppNotificationService : NotificationListenerService() {
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
                 tts?.language = Locale("es", "SV")
-                tts?.setSpeechRate(0.92f)
+                tts?.setSpeechRate(0.96f)
             }
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != "com.whatsapp" && sbn.packageName != "com.whatsapp.w4b") return
-        val extras: Bundle = sbn.notification.extras ?: return
-        val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val text = (
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-                ?: extras.getCharSequence(Notification.EXTRA_TEXT)
-            )?.toString()?.trim().orEmpty()
+        // Ignore JARVIS's own foreground/service notifications and silent group summaries.
+        if (sbn.packageName == packageName) return
+        val notification = sbn.notification ?: return
+        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
 
-        if (sender.isBlank() || text.isBlank()) return
-        if (text.equals("新消息", ignoreCase = true)) return
-        WhatsAppReplyBridge.rememberNotification(sender, text)
+        val extras: Bundle = notification.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val body = buildString {
+            val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+            val normal = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.map { it.toString().trim() }
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            val primary = big.ifBlank { normal }
+            if (primary.isNotBlank()) append(primary)
+            else if (lines.isNotEmpty()) append(lines.joinToString(". "))
+        }.trim()
 
-        val replyAction = sbn.notification.actions
-            ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
-        if (replyAction != null) WhatsAppReplyBridge.remember(replyAction, sender)
+        if (title.isBlank() && body.isBlank()) return
+        val fingerprint = "${sbn.key}|${sbn.postTime}|${title}|${body}"
+        synchronized(recentlyAnnounced) {
+            if (!recentlyAnnounced.add(fingerprint)) return
+            while (recentlyAnnounced.size > 100) {
+                recentlyAnnounced.remove(recentlyAnnounced.first())
+            }
+        }
 
-        val announcement = "Jonathan, tienes un WhatsApp. Mensaje de $sender. $text"
+        val isWhatsApp = sbn.packageName == "com.whatsapp" ||
+            sbn.packageName == "com.whatsapp.w4b"
+        if (isWhatsApp) {
+            if (title.isNotBlank() && body.isNotBlank()) {
+                WhatsAppReplyBridge.rememberNotification(title, body)
+            }
+            val replyAction = notification.actions
+                ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
+            if (replyAction != null && title.isNotBlank()) {
+                WhatsAppReplyBridge.remember(replyAction, title)
+            }
+        }
+
+        val appName = try {
+            val appInfo = packageManager.getApplicationInfo(sbn.packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            sbn.packageName.substringAfterLast('.')
+        }
+        val announcement = buildString {
+            append("Notificación de ")
+            append(appName)
+            if (title.isNotBlank()) {
+                append(". ")
+                append(title)
+            }
+            if (body.isNotBlank() && !body.equals(title, ignoreCase = true)) {
+                append(". ")
+                append(body)
+            }
+        }
         if (ready) {
-            tts?.speak(announcement, TextToSpeech.QUEUE_ADD, null, "wa-${sbn.key}")
+            tts?.speak(announcement, TextToSpeech.QUEUE_ADD, null, "notification-${sbn.key}")
         }
     }
 
     override fun onDestroy() {
+        ready = false
         tts?.stop()
         tts?.shutdown()
         tts = null
