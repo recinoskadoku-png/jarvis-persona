@@ -613,19 +613,33 @@ class VoiceWakeService : Service(), RecognitionListener {
      * No encadena envío de mensajes, llamadas ni otras acciones sensibles.
      */
     private fun splitSafeCommandSequence(command: String): List<String> {
-        val separators = Regex("\\s+(?:y luego|despues|luego)\\s+|\\s+y\\s+(?=(?:abre|abri|reproduce|pon|busca|sube|baja|pausa|deten|desliza|vuelve|regresa|entra|ve)\\b)")
-        val parts = command.split(separators).map { it.trim() }.filter { it.isNotBlank() }
-        if (parts.size !in 2..4) return emptyList()
+        // Acepta conectores hablados y pausas naturales: "y luego", "después",
+        // "luego" y comas. El segundo fragmento debe comenzar con una acción.
+        val separators = Regex(
+            "\\s*(?:,|;|\\b y luego \\b|\\b despues \\b|\\b luego \\b)\\s*|\\s+y\\s+(?=(?:abre|abri|reproduce|pon|busca|sube|baja|pausa|deten|desliza|vuelve|regresa|entra|ve)\\b)"
+        )
+        val rawParts = command.split(separators).map { it.trim().trimEnd('.', '!', '?') }.filter { it.isNotBlank() }
+        if (rawParts.size !in 2..4) return emptyList()
+
+        // Normaliza cada paso por separado para aceptar frases naturales
+        // como "quiero abrir WhatsApp y luego ponme música".
+        val parts = rawParts.map { OfflineCommandInterpreter.expand(it) }
         val allowed = listOf(
-            "abre ", "abri ", "reproduce ", "pon ", "busca ", "sube ", "baja ",
-            "pausa ", "deten ", "desliza ", "vuelve ", "regresa ", "entra ", "ve a "
+            "abre la aplicacion ", "reproduce ", "pausa musica", "reanuda video",
+            "siguiente cancion", "cancion anterior", "sube volumen", "baja volumen",
+            "sube volumen de jarvis", "baja volumen de jarvis", "silencia volumen de jarvis",
+            "volumen de jarvis ", "desliza hacia ", "desliza a la ",
+            "atras", "inicio", "busca video ", "pon video "
         )
         if (parts.any { part -> allowed.none { part.startsWith(it) } }) return emptyList()
-        if (parts.any { part ->
-            part.contains("mensaje") || part.contains("whatsapp a ") ||
-                part.startsWith("llama") || part.startsWith("programa") ||
-                part.startsWith("pon una alarma") || part.startsWith("crea una alarma")
-        }) return emptyList()
+
+        // Nunca encadenar comunicaciones, envíos, llamadas, alarmas o recordatorios.
+        val sensitive = Regex(
+            "\\b(?:envia|enviar|manda|mandar|mensaje|mensajito|llama|llamar|llamada|marca|programa una alarma|pon una alarma|crea una alarma|recordatorio|recuerdame)\\b"
+        )
+        if (rawParts.any { sensitive.containsMatchIn(it) } ||
+            parts.any { sensitive.containsMatchIn(it) }) return emptyList()
+
         return parts
     }
 
