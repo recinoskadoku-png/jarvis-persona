@@ -28,7 +28,7 @@ object NotificationReminderPlanner {
         if (message.isBlank() || message.length > 1200) return false
         val text = normalize(message)
         val workTerms = listOf("trabajo", "trabajar", "turno", "oficina", "horario laboral", "entrar a trabajar", "salir del trabajo")
-        val actionTerms = listOf("tienes que", "debes", "te toca", "vas a", "entra", "entrar", "ir a", "presentate", "presentarse", "mañana", "manana", "hoy", "recuerda")
+        val actionTerms = listOf("tienes que", "debes", "te toca", "vas a", "entra", "entrar", "ir a", "presentate", "presentarse", "manana", "hoy", "recuerda")
         return workTerms.any { text.contains(it) } && actionTerms.any { text.contains(it) }
     }
 
