@@ -72,6 +72,11 @@ class WhatsAppNotificationService : NotificationListenerService() {
             }
         }
 
+        // Guardar acción de respuesta rápida para comandos de voz confirmados.
+        if (replyAction != null && title.isNotBlank()) {
+            GenericReplyBridge.remember(sbn.packageName, title, replyAction)
+        }
+
         // Auto-reply only to clear availability questions, in message notifications
         // that expose an explicit RemoteInput action. One reply per conversation/hour.
         if (replyAction != null && body.isNotBlank()) {
