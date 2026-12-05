@@ -17,12 +17,12 @@ object OfflineCommandInterpreter {
         if (text.isBlank()) return text
 
         val polite = text
-            .replace(Regex("^(por favor |oye |puedes |podrias |me puedes |quisiera |necesito )"), "")
+            .replace(Regex("^(por favor |oye |puedes |podrias |me puedes |quisiera |necesito |me gustaria que |quiero que )"), "")
             .replace(Regex(" (por favor|cuando puedas|si puedes)$"), "")
             .trim()
 
         // Abrir aplicaciones: "quiero entrar a WhatsApp", "puedes iniciar YouTube".
-        Regex("^(?:quiero abrir|me gustaria abrir|entrar a|ir a|abreme|inicia|iniciar|abrir|abre) (?:la app de |la aplicacion de |la aplicacion |app )?(.+)$")
+        Regex("^(?:quiero abrir|me gustaria abrir|entrar a|ir a|abreme|abre|inicia|iniciar|abrir|necesito abrir|quiero entrar a|lanzar|lanza|ejecuta|pon en marcha) (?:la app de |la aplicacion de |la aplicacion |app )?(.+)$")
             .find(polite)?.let { return "abre la aplicacion " + it.groupValues[1].trim() }
 
         // Alarmas y llamadas, ejecutadas mediante las APIs locales de Android.
@@ -33,7 +33,7 @@ object OfflineCommandInterpreter {
         }
 
         // Música y reproducción: conserva el nombre solicitado como búsqueda.
-        Regex("^(?:ponme|pon|reproduce|busca|quiero escuchar|me gustaria escuchar|pon a sonar) (.+)$")
+        Regex("^(?:ponme|pon|reproduce|busca|quiero escuchar|me gustaria escuchar|pon a sonar|me pones|pon algo de|quiero oir|ponme algo de) (.+)$")
             .find(polite)?.let { match ->
                 val item = match.groupValues[1].trim()
                 if (item in setOf("musica", "algo de musica", "canciones", "algo")) return "reproduce musica"
@@ -42,9 +42,9 @@ object OfflineCommandInterpreter {
                 return "reproduce musica de " + item.removePrefix("la ")
             }
 
-        if (polite in setOf("deten", "detenlo", "para", "deten lo que suena", "deja de sonar", "para la reproduccion"))
+        if (polite in setOf("deten", "detenlo", "para", "deten lo que suena", "deja de sonar", "para la reproduccion", "quita la musica", "ya no quiero musica", "apaga la musica", "silencia la musica"))
             return "pausa musica"
-        if (polite in setOf("sigue", "continua", "sigue sonando", "continua reproduciendo", "reanuda"))
+        if (polite in setOf("sigue", "continua", "sigue sonando", "continua reproduciendo", "reanuda", "ponla otra vez", "continua la musica", "que siga la musica"))
             return "reanuda video"
         if (polite in setOf("pasa la siguiente", "siguiente", "otra cancion", "pon la siguiente"))
             return "siguiente cancion"
@@ -57,7 +57,7 @@ object OfflineCommandInterpreter {
             val amount = Regex("\\b\\d{1,3}\\b").find(polite)?.value
             return when {
                 polite.contains("silencia") || polite.contains("callate") -> "silencia volumen de jarvis"
-                polite.contains("baja") || polite.contains("reduce") || polite.contains("suave") ->
+                polite.contains("baja") || polite.contains("reduce") || polite.contains("suave") || polite.contains("mas bajo") ->
                     "baja volumen de jarvis" + (amount?.let { " $it" } ?: "")
                 amount != null -> "volumen de jarvis $amount"
                 else -> "sube volumen de jarvis"
@@ -79,7 +79,7 @@ object OfflineCommandInterpreter {
             return "atras"
         if (polite in setOf("vuelve al escritorio", "muestrame el inicio", "ve a inicio", "pantalla de inicio"))
             return "inicio"
-        if (polite.contains("desliza") || polite.contains("desplaza") || polite.contains("mueve la pantalla")) {
+        if (polite.contains("desliza") || polite.contains("desplaza") || polite.contains("mueve la pantalla") ||\n            polite.contains("haz scroll") || polite.contains("desplazate")) {
             return when {
                 polite.contains("abajo") -> "desliza hacia abajo"
                 polite.contains("arriba") -> "desliza hacia arriba"
