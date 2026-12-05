@@ -102,6 +102,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
             )
             if (reminderAnnouncement != null && ready) {
                 tts?.speak(reminderAnnouncement, TextToSpeech.QUEUE_ADD, null, "message-reminder-${sbn.key}")
+            } else if (NotificationReminderPlanner.isWorkInstruction(body) && ready) {
+                tts?.speak(
+                    "Atención. Este mensaje parece indicar que tienes que ir a trabajar, pero no veo una hora clara. Dime cuándo quieres que te lo recuerde.",
+                    TextToSpeech.QUEUE_ADD,
+                    null,
+                    "work-message-${sbn.key}"
+                )
             }
         }
 
