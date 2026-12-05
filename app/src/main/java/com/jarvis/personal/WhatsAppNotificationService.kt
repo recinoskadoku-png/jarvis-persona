@@ -111,13 +111,17 @@ class WhatsAppNotificationService : NotificationListenerService() {
             )
             if (reminderAnnouncement != null && ready) {
                 tts?.speak(reminderAnnouncement, TextToSpeech.QUEUE_ADD, null, "message-reminder-${sbn.key}")
-            } else if (NotificationReminderPlanner.isWorkInstruction(body) && ready) {
-                tts?.speak(
-                    "Atención. Este mensaje parece indicar que tienes que ir a trabajar, pero no veo una hora clara. Dime cuándo quieres que te lo recuerde.",
-                    TextToSpeech.QUEUE_ADD,
-                    null,
-                    "work-message-${sbn.key}"
-                )
+            } else if (NotificationReminderPlanner.isWorkInstruction(body)) {
+                // Aviso persistente aunque el mensaje no incluya una hora concreta.
+                WorkMessageAlert.notify(this, sbn.packageName, sbn.key, title, body)
+                if (ready) {
+                    tts?.speak(
+                        "Atención. Este mensaje parece indicar que tienes que ir a trabajar, pero no veo una hora clara. Dime cuándo quieres que te lo recuerde.",
+                        TextToSpeech.QUEUE_ADD,
+                        null,
+                        "work-message-${sbn.key}"
+                    )
+                }
             }
         }
 
