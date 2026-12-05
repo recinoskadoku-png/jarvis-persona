@@ -317,6 +317,20 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("busca pendientes en esta aplicacion") ||
+                text.contains("revisa esta aplicacion") || text.contains("busca tareas en esta pantalla") ||
+                text.contains("que tengo pendiente en esta aplicacion") ||
+                text.contains("revisa lo que tengo que hacer aqui") -> {
+                val screen = JarvisAccessibilityService.captureVisibleScreen()
+                if (screen == null) {
+                    say(if (!JarvisAccessibilityService.isEnabled())
+                        "Para revisar lo que aparece en otras aplicaciones, activa Accesibilidad de JARVIS en Ajustes y vuelve a intentarlo."
+                    else "No puedo leer el contenido de esta pantalla. Abre la sección que quieres revisar y vuelve a pedírmelo.")
+                } else {
+                    say(DailyPlanJournal.summarizeVisibleScreen(screen.first, screen.second))
+                }
+                statusMessage = "Buscando pendientes en la aplicación visible"
+            }
             text.contains("que tengo que hacer hoy") || text.contains("que debo hacer hoy") ||
                 text.contains("que planes hay hoy") || text.contains("cuales son mis planes hoy") ||
                 text.contains("resumen de mi dia") || text.contains("resumen del dia") ||
