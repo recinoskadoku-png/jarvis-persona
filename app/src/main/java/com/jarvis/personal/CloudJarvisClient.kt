@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -39,7 +40,7 @@ object CloudJarvisClient {
     private const val BASE_URL = BuildConfig.SUPABASE_URL
     private const val API_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY
 
-    fun ask(message: String, callback: (String?) -> Unit) {
+    fun ask(message: String, context: List<Pair<String, String>> = emptyList(), callback: (String?) -> Unit) {
         chatExecutor.execute {
             val answer = try {
                 require(API_KEY.isNotBlank()) { "Falta configurar la clave publicable de Supabase." }
@@ -55,7 +56,12 @@ object CloudJarvisClient {
                 }
                 try {
                     connection.outputStream.use {
-                        it.write(JSONObject().put("message", message).toString().toByteArray(Charsets.UTF_8))
+                        val payload = JSONObject().put("message", message).put("context", JSONArray().apply {
+                            context.takeLast(6).forEach { turn ->
+                                put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
+                            }
+                        })
+                        it.write(payload.toString().toByteArray(Charsets.UTF_8))
                     }
                     val code = connection.responseCode
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
