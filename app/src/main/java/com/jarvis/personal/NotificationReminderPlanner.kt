@@ -24,6 +24,14 @@ object NotificationReminderPlanner {
             .replace("\\s+".toRegex(), " ")
             .trim()
 
+    fun isWorkInstruction(message: String): Boolean {
+        if (message.isBlank() || message.length > 1200) return false
+        val text = normalize(message)
+        val workTerms = listOf("trabajo", "trabajar", "turno", "oficina", "horario laboral", "entrar a trabajar", "salir del trabajo")
+        val actionTerms = listOf("tienes que", "debes", "te toca", "vas a", "entra", "entrar", "ir a", "presentate", "presentarse", "mañana", "manana", "hoy", "recuerda")
+        return workTerms.any { text.contains(it) } && actionTerms.any { text.contains(it) }
+    }
+
     private fun isWorkRelated(text: String): Boolean {
         val words = listOf("trabajo", "trabajar", "turno", "jefe", "jefa", "oficina", "entrada", "salida", "horario", "empleo", "marcar entrada", "marcar salida", "reunion laboral")
         return words.any { text.contains(it) }
