@@ -79,7 +79,8 @@ object OfflineCommandInterpreter {
             return "atras"
         if (polite in setOf("vuelve al escritorio", "muestrame el inicio", "ve a inicio", "pantalla de inicio"))
             return "inicio"
-        if (polite.contains("desliza") || polite.contains("desplaza") || polite.contains("mueve la pantalla") ||\n            polite.contains("haz scroll") || polite.contains("desplazate")) {
+        if (polite.contains("desliza") || polite.contains("desplaza") || polite.contains("mueve la pantalla") ||
+            polite.contains("haz scroll") || polite.contains("desplazate")) {
             return when {
                 polite.contains("abajo") -> "desliza hacia abajo"
                 polite.contains("arriba") -> "desliza hacia arriba"
