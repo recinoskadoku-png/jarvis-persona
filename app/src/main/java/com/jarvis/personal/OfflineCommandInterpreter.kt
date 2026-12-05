@@ -32,6 +32,17 @@ object OfflineCommandInterpreter {
             if (time.isNotBlank()) return "programa una alarma " + time
         }
 
+        // Las búsquedas de tareas dentro de la pantalla tienen prioridad sobre
+        // "busca ..." musical; de lo contrario "busca pendientes..." se convierte
+        // accidentalmente en "reproduce música de pendientes...".
+        if (polite.contains("busca pendientes en esta aplicacion") ||
+            polite.contains("revisa esta aplicacion") ||
+            polite.contains("busca tareas en esta pantalla") ||
+            polite.contains("que tengo pendiente en esta aplicacion") ||
+            polite.contains("revisa lo que tengo que hacer aqui")) {
+            return polite
+        }
+
         // Música y reproducción: conserva el nombre solicitado como búsqueda.
         Regex("^(?:ponme|pon|reproduce|busca|quiero escuchar|me gustaria escuchar|pon a sonar|me pones|pon algo de|quiero oir|ponme algo de) (.+)$")
             .find(polite)?.let { match ->
