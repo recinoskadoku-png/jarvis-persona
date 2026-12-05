@@ -317,6 +317,13 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("que tengo que hacer hoy") || text.contains("que debo hacer hoy") ||
+                text.contains("que planes hay hoy") || text.contains("cuales son mis planes hoy") ||
+                text.contains("resumen de mi dia") || text.contains("resumen del dia") ||
+                text.contains("organiza mi dia") || text.contains("que tengo pendiente hoy") -> {
+                say(DailyPlanJournal.summaryToday(this))
+                statusMessage = "Revisando notificaciones para organizar tu día"
+            }
             text.contains("responde ese mensaje") || text.contains("responde el ultimo mensaje") ||
                 text.contains("responde el último mensaje") || text.contains("contesta ese mensaje") -> {
                 val sender = GenericReplyBridge.currentSender()
