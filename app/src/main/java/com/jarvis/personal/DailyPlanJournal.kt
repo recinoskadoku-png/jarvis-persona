@@ -34,6 +34,31 @@ object DailyPlanJournal {
         prefs.edit().putString(KEY, next.toString()).apply()
     }
 
+    fun summarizeVisibleScreen(appName: String, visibleText: String): String {
+        val keywords = listOf(
+            "pendiente", "tienes que", "debes", "recuerda", "no olvides", "entregar",
+            "recoger", "pagar", "comprar", "llevar", "hacer", "fecha limite", "fecha límite",
+            "vence", "vencimiento", "mañana", "hoy", "cita", "reunion", "reunión",
+            "turno", "trabajo", "reservacion", "reserva", "confirmar", "por hacer",
+            "to do", "task", "due", "deadline", "reminder", "assignment"
+        )
+        val candidates = visibleText.split(Regex("[\\n•|]+"))
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .filter { line -> line.length in 5..260 &&
+                keywords.any { line.contains(it, ignoreCase = true) } &&
+                !line.equals(appName, ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .take(12)
+        if (candidates.isEmpty()) {
+            return "He revisado el texto visible de $appName, pero no encontré tareas o fechas claras. Abre la sección de tareas, calendario o mensajes y vuelve a intentarlo."
+        }
+        return buildString {
+            append("En $appName encontré estos posibles pendientes en la pantalla actual. ")
+            candidates.forEachIndexed { index, line -> append(index + 1).append(". ").append(line).append(". ") }
+            append("Son coincidencias del texto visible; comprueba los detalles antes de actuar.")
+        }.take(1700)
+    }
+
     @Synchronized
     fun summaryToday(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
