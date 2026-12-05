@@ -85,6 +85,21 @@ class WhatsAppNotificationService : NotificationListenerService() {
             )
         }
 
+        // Detectar horas y horarios laborales en mensajes de cualquier app notificada.
+        // Solo se programa si la fecha/hora futura puede determinarse sin adivinar.
+        if (body.isNotBlank()) {
+            val reminderAnnouncement = NotificationReminderPlanner.scheduleFromMessage(
+                context = this,
+                packageName = sbn.packageName,
+                conversationKey = sbn.key,
+                sender = title,
+                message = body
+            )
+            if (reminderAnnouncement != null && ready) {
+                tts?.speak(reminderAnnouncement, TextToSpeech.QUEUE_ADD, null, "message-reminder-${sbn.key}")
+            }
+        }
+
         val appName = try {
             val appInfo = packageManager.getApplicationInfo(sbn.packageName, 0)
             packageManager.getApplicationLabel(appInfo).toString()
