@@ -88,6 +88,8 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var whatsappContactName = ""
     private var whatsappPhone = ""
     private var whatsappMessage = ""
+    private var genericReplyStep = 0
+    private var genericReplyMessage = ""
     private var callStep = 0
     @Volatile private var sequenceRunning = false
     private val commandSequence = mutableListOf<String>()
@@ -267,6 +269,7 @@ class VoiceWakeService : Service(), RecognitionListener {
             waitingForCommand = false
             synchronized(conversationHistory) { conversationHistory.clear() }
             whatsappStep = 0
+            genericReplyStep = 0
             say("De acuerdo. Cierro la conversación y vuelvo a esperar la palabra Jarvis.")
             updateNotification("Esperando «JARVIS» · reconocimiento rápido sin conexión")
             return
@@ -283,6 +286,10 @@ class VoiceWakeService : Service(), RecognitionListener {
         }
         if (callStep > 0) {
             handleCallConversation(text)
+            return
+        }
+        if (genericReplyStep > 0) {
+            handleGenericReplyConversation(original, text)
             return
         }
         if (whatsappStep > 0) {
@@ -310,6 +317,17 @@ class VoiceWakeService : Service(), RecognitionListener {
         waitingForCommand = false
         var statusMessage = "Escuchando «JARVIS» · reconocimiento rápido sin conexión"
         when {
+            text.contains("responde ese mensaje") || text.contains("responde el ultimo mensaje") ||
+                text.contains("responde el último mensaje") || text.contains("contesta ese mensaje") -> {
+                val sender = GenericReplyBridge.currentSender()
+                if (sender.isNullOrBlank()) {
+                    say("No tengo una respuesta rápida reciente disponible. Espera a que llegue una notificación de una aplicación compatible.")
+                } else {
+                    genericReplyStep = 1
+                    say("Puedo responder a $sender sin abrir la aplicación. Dime qué quieres contestar.")
+                    statusMessage = "Preparando respuesta en segundo plano"
+                }
+            }
             text.contains("lee") && (text.contains("whatsapp") || text.contains("notificacion") || text.contains("mensaje")) -> {
                 val latest = WhatsAppReplyBridge.latestNotification()
                 if (latest == null) say("Todavía no tengo una notificación reciente de WhatsApp. Cuando llegue un mensaje y estén activadas las notificaciones, podré leértelo.")
@@ -976,6 +994,36 @@ class VoiceWakeService : Service(), RecognitionListener {
             } catch (_: Exception) { say("No pude abrir " + appName + ".") }
         }, 350)
         return true
+    }
+
+    private fun handleGenericReplyConversation(original: String, text: String) {
+        when (genericReplyStep) {
+            1 -> {
+                genericReplyMessage = original.trim()
+                if (genericReplyMessage.isBlank()) {
+                    say("No entendí la respuesta. Dímela otra vez.")
+                } else {
+                    genericReplyStep = 2
+                    val sender = GenericReplyBridge.currentSender() ?: "ese contacto"
+                    say("Voy a enviar a $sender: $genericReplyMessage. ¿Lo autorizas? Di sí o no.")
+                }
+            }
+            2 -> when {
+                text == "si" || text.contains("autorizo") || text.contains("confirmo") -> {
+                    val sent = GenericReplyBridge.send(this, genericReplyMessage)
+                    say(if (sent) "Respuesta enviada sin abrir la aplicación." else "No pude enviar la respuesta. La acción rápida pudo caducar o la aplicación no la aceptó.")
+                    genericReplyStep = 0
+                    genericReplyMessage = ""
+                }
+                text == "no" || text.contains("cancelar") -> {
+                    genericReplyStep = 0
+                    genericReplyMessage = ""
+                    say("De acuerdo. No envié nada.")
+                }
+                else -> say("Di sí para enviar la respuesta o no para cancelarla.")
+            }
+        }
+        updateNotification(if (genericReplyStep == 0) "Escuchando «JARVIS» · reconocimiento rápido sin conexión" else "Preparando respuesta en segundo plano")
     }
 
     private fun handleWhatsAppConversation(original: String, text: String) {
