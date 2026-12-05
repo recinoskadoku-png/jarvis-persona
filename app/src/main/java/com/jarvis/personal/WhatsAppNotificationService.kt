@@ -61,15 +61,28 @@ class WhatsAppNotificationService : NotificationListenerService() {
 
         val isWhatsApp = sbn.packageName == "com.whatsapp" ||
             sbn.packageName == "com.whatsapp.w4b"
+        val replyAction = notification.actions
+            ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
         if (isWhatsApp) {
             if (title.isNotBlank() && body.isNotBlank()) {
                 WhatsAppReplyBridge.rememberNotification(title, body)
             }
-            val replyAction = notification.actions
-                ?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
             if (replyAction != null && title.isNotBlank()) {
                 WhatsAppReplyBridge.remember(replyAction, title)
             }
+        }
+
+        // Auto-reply only to clear availability questions, in message notifications
+        // that expose an explicit RemoteInput action. One reply per conversation/hour.
+        if (replyAction != null && body.isNotBlank()) {
+            JarvisAutoReply.tryReply(
+                context = this,
+                packageName = sbn.packageName,
+                conversationKey = sbn.key,
+                category = notification.category,
+                action = replyAction,
+                message = body
+            )
         }
 
         val appName = try {
