@@ -52,6 +52,12 @@
         </service>
         <receiver android:name=".CallActionReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".WakeUpAlarmReceiver" android:exported="false" />
+        <activity
+            android:name=".WakeUpActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
         <service
             android:name=".WhatsAppNotificationService"
             android:label="JARVIS - lectura de WhatsApp"
