@@ -395,7 +395,9 @@ class VoiceWakeService : Service(), RecognitionListener {
             }
             (text.startsWith("programa una alarma") || text.startsWith("pon una alarma") ||
                 text.startsWith("establece una alarma") || text.startsWith("crea una alarma") ||
-                text.startsWith("alarma para") || text.startsWith("alarma a las")) -> setAlarm(text)
+                text.startsWith("alarma para") || text.startsWith("alarma a las") ||
+                text.startsWith("levantame") || text.startsWith("despiertame") ||
+                text.startsWith("despierta me")) -> setAlarm(text)
             text.contains("recuérdame") || text.contains("recuerdame") || text.contains("recordatorio") -> createReminder(original)
             text.contains("clima") || text.contains("pronostico") || text.contains("pronóstico") || text.contains("tiempo") -> {
                 val city = Regex("(?:en|de) (.+)$").find(text)?.groupValues?.getOrNull(1)?.trim()
@@ -614,10 +616,12 @@ class VoiceWakeService : Service(), RecognitionListener {
                     statusMessage = "Activa «Mostrar sobre otras aplicaciones» para abrir WhatsApp por voz"
                 }
             }
-            text.contains("comienza mi dia") || text.contains("inicia mi dia") -> {
+            text.contains("comienza mi dia") || text.contains("inicia mi dia") ||
+                text.contains("buenos dias") || text.contains("que tengo pendiente") -> {
                 val date = java.text.SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy", Locale("es", "SV")).format(java.util.Date())
                 val time = java.text.SimpleDateFormat("h:mm a", Locale("es", "SV")).format(java.util.Date())
-                say("¡Buenos días! Hoy es " + date + ". Son las " + time + ". Que tengas un excelente día.")
+                say("¡Buenos días! Hoy es " + date + ". Son las " + time + ". " +
+                    DailyPlanJournal.summaryToday(this))
             }
             else -> {
                 if (!openAuthorizedApp(text)) {
@@ -718,7 +722,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         val normalized = normalize(command)
         val match = Regex("(?:a las|para las|alarma las)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
         if (match == null) {
-            say("Dime la hora. Por ejemplo: programa una alarma para las 6 de la mañana.")
+            say("Dime la hora. Por ejemplo: Jarvis, levántame a las 6 de la mañana.")
             return
         }
         var hour = match.groupValues[1].toIntOrNull() ?: -1
@@ -733,21 +737,19 @@ class VoiceWakeService : Service(), RecognitionListener {
             say("Esa hora no es válida. Inténtalo de nuevo.")
             return
         }
-        try {
-            val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM)
-                .putExtra(AlarmClock.EXTRA_HOUR, hour)
-                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, "Alarma de JARVIS")
-                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (alarmIntent.resolveActivity(packageManager) == null) {
-                say("No encuentro una aplicación de reloj compatible para programar la alarma.")
-                return
-            }
-            startActivity(alarmIntent)
-            say("Listo. Envié al reloj la alarma para las " + String.format(Locale("es", "SV"), "%02d:%02d", hour, minute) + ".")
-        } catch (_: Exception) {
-            say("No pude abrir el reloj para programar la alarma.")
+        val wake = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        val label = "Alarma solicitada por voz"
+        if (WakeUpAlarmScheduler.scheduleAt(this, wake.timeInMillis, label)) {
+            val whenText = java.text.SimpleDateFormat("HH:mm", Locale("es", "SV")).format(wake.time)
+            say("Listo. Te despertaré a las $whenText. Cuando suene, te saludaré y te diré tus pendientes.")
+        } else {
+            say("No pude programar el despertador. Comprueba los permisos de alarmas y notificaciones de JARVIS.")
         }
     }
 
