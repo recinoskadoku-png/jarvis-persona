@@ -8,6 +8,7 @@ import android.net.Uri
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 /** Programa recordatorios locales a partir de horas explícitas en notificaciones. */
