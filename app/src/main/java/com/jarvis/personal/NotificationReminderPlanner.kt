@@ -95,6 +95,18 @@ object NotificationReminderPlanner {
         preferences.edit().putBoolean(stableId.toString(), true).apply()
         val whenText = SimpleDateFormat("EEEE d 'de' MMMM 'a las' HH:mm", locale).format(calendar.time)
         val kind = if (work) "un horario de trabajo" else "una hora importante"
-        return "Detecté $kind en un mensaje. Te recordaré: $whenText."
+        val wakeAt = calendar.timeInMillis - 2L * 60L * 60L * 1000L
+        val wakeScheduled = work && WakeUpAlarmScheduler.scheduleAt(
+            context, wakeAt, "Tienes que ir a trabajar a las " +
+                SimpleDateFormat("HH:mm", locale).format(calendar.time)
+        )
+        val wakeText = if (wakeScheduled) {
+            " También programé que JARVIS te despierte dos horas antes, a las " +
+                SimpleDateFormat("HH:mm", locale).format(Date(wakeAt)) +
+                " y te lea tus pendientes."
+        } else if (work) {
+            " No pude programar el despertador porque la hora de levantarte ya pasó o Android no permitió crear la alarma."
+        } else ""
+        return "Detecté $kind en un mensaje. Te recordaré: $whenText.$wakeText."
     }
 }
