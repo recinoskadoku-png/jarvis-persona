@@ -1334,16 +1334,12 @@ class VoiceWakeService : Service(), RecognitionListener {
         executor.execute {
             val response = try {
                 val prompt = ConversationMemory.buildLocalPrompt(this, userText)
-                var answer = NativeLlamaBridge.generate(prompt, 160)
-                if (answer.startsWith("ERROR: El modelo local todavía no está cargado")) {
-                    val loadError = NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this).absolutePath)
-                    if (loadError != null) {
-                        "No pude cargar el modelo local: $loadError"
-                    } else {
-                        answer = NativeLlamaBridge.generate(prompt, 160)
-                        answer
-                    }
-                } else answer
+                val loadError = NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this).absolutePath)
+                if (loadError != null) {
+                    "No pude cargar el modelo local: $loadError"
+                } else {
+                    NativeLlamaBridge.generate(prompt, 96)
+                }
             } catch (error: Exception) {
                 "No pude responder con el modelo local: ${error.message ?: "error desconocido"}"
             } catch (error: UnsatisfiedLinkError) {
