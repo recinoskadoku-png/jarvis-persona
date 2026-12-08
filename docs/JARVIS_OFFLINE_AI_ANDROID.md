@@ -51,3 +51,15 @@ Permitir que las respuestas conversacionales de JARVIS se generen en el propio t
 - No se considera terminada la integración hasta tener un APK compilado y pruebas reales en el dispositivo.
 - No cambiar ni fusionar `main`, ni activar servicios externos, ni borrar las ramas/PR existentes como parte de esta tarea.
 - No subir claves, tokens ni datos personales al repositorio.
+
+
+## Avance de integración nativa (fase 1)
+
+- Se habilita compilación CMake/NDK para la ABI arm64-v8a, manteniendo minSdk 23.
+- Se fija llama.cpp al commit upstream inmutable aa16847d7c49c1094d076dc8e1cdd2413b485a98 para builds reproducibles.
+- Se añade una biblioteca JNI mínima que consulta la información del runtime. Esto valida el enlace Kotlin/JNI, pero todavía no carga GGUF ni genera respuestas.
+- CI instala Android NDK 27.2.12479018 y CMake 3.22.1, y ahora compila también el código nativo en la rama de trabajo.
+- Próxima fase: implementar carga/descarga verificada del modelo, gestión de memoria y generación local en streaming; después conectar el motor al flujo de chat sin fallback remoto.
+- La integración sólo se considerará funcional tras compilar el APK y probar inferencia real en el Redmi 12, incluido modo avión.
+
+La configuración de Android arm64 sigue las opciones de compilación portables documentadas por llama.cpp; no se fuerza una arquitectura de CPU concreta.
