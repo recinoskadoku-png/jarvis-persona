@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 val loadError = if (localModelLoaded) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this@MainActivity).absolutePath)
                                 if (loadError != null) "No pude cargar el cerebro local: $loadError"
-                                else NativeLlamaBridge.generate(ConversationMemory.buildLocalPrompt(this@MainActivity, message), 160)
+                                else NativeLlamaBridge.generate(ConversationMemory.buildLocalPrompt(this@MainActivity, message), 96)
                             }
                         } catch (error: Throwable) {
                             "No pude responder con el modelo local: " + (error.message ?: "error del motor")
@@ -253,20 +253,33 @@ class MainActivity : ComponentActivity() {
                                 reply = handleCommand(phrase)
                                 if (reply.startsWith("Te escuché decir:")) {
                                     reply = "Déjame pensar un momento."
-                                    if (localModelLoaded) {
+                                    if (LocalModelManager.isModelReady(this@MainActivity)) {
                                         Thread {
                                             val localReply = try {
-                                                val prompt = ConversationMemory.buildLocalPrompt(this@MainActivity, phrase)
-                                                NativeLlamaBridge.generate(prompt, 160)
+                                                val loadError = if (localModelLoaded) null else NativeLlamaBridge.loadModel(
+                                                    LocalModelManager.modelFile(this@MainActivity).absolutePath
+                                                )
+                                                if (loadError != null) {
+                                                    "No pude cargar el cerebro local: $loadError"
+                                                } else {
+                                                    val prompt = ConversationMemory.buildLocalPrompt(this@MainActivity, phrase)
+                                                    NativeLlamaBridge.generate(prompt, 96)
+                                                }
                                             } catch (error: Throwable) {
                                                 "No pude responder con el modelo local: ${error.message ?: "error del motor"}"
                                             }
                                             runOnUiThread {
+                                                if (!localReply.startsWith("No pude", true) && !localReply.startsWith("ERROR:", true)) {
+                                                    localModelLoaded = true
+                                                    localModelStatus = "Cerebro local cargado y conversación lista."
+                                                }
                                                 reply = localReply
-                                                ConversationMemory.rememberExchange(this@MainActivity, phrase, localReply)
+                                                if (!localReply.startsWith("No pude", true) && !localReply.startsWith("ERROR:", true)) {
+                                                    ConversationMemory.rememberExchange(this@MainActivity, phrase, localReply)
+                                                }
                                                 speakOffline(localReply)
                                             }
-                                        }.start()
+                                        }.apply { name = "jarvis-local-voice" }.start()
                                     } else {
                                         CloudJarvisClient.ask(phrase) { cloudReply ->
                                             runOnUiThread {
