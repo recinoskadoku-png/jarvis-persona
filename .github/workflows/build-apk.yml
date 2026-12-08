@@ -1,9 +1,9 @@
 name: Build JARVIS APK
-# Build the integrated hands-free layout, microphone service, and offline wake-word support.
+# Build Android app and the pinned llama.cpp native runtime for arm64-v8a.
 on:
   workflow_dispatch:
   push:
-    branches: [ main, "feature/jarvis-3-supabase" ]
+    branches: [ main, "feature/jarvis-3-supabase", "feature/jarvis-offline-android" ]
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Set up Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+      - name: Install native build tools
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
