@@ -169,7 +169,12 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
         llama_batch_ext_free(batch);
         return env->NewStringUTF("ERROR: No se pudo iniciar el muestreador.");
     }
-    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    // Qwen3 puede entrar en bucles de repetición con greedy decoding.
+    // Usa muestreo recomendado para diálogo rápido sin razonamiento extendido.
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.8f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     JARVIS_LOGI("nativeGenerate: prefill completado, iniciando generación");
     std::string answer;
@@ -177,6 +182,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
     for (int32_t generated = 0; generated < limit; ++generated) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
+        llama_sampler_accept(sampler, token);
 
         answer += token_piece(vocab, token);
         llama_batch_ext_clear(batch);
