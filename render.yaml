@@ -1,0 +1,20 @@
+# Render Blueprint for the JARVIS 3.0 OpenJarvis + Gemini API.
+# Set GOOGLE_API_KEY in Render when prompted. OPENJARVIS_API_KEY is generated.
+services:
+  - type: web
+    name: jarvis-openjarvis-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./deploy/openjarvis/Dockerfile
+    dockerContext: .
+    dockerCommand: serve --host 0.0.0.0 --port 10000 --engine cloud --model gemini-2.5-flash --agent orchestrator
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: OPENJARVIS_API_KEY
+        generateValue: true
