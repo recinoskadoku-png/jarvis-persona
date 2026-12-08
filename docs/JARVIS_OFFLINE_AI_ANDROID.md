@@ -94,3 +94,13 @@ La configuración de Android arm64 sigue las opciones de compilación portables 
 - Los datos permanecen en SharedPreferences privado de la app en este dispositivo. No se afirma que estén cifrados de extremo a extremo ni sincronizados.
 - La memoria semántica automática y la gestión de tareas/recordatorios son etapas separadas; esta fase no convierte por sí sola una frase en una alarma o tarea programada.
 - Pendiente: confirmar CI para este cambio y validar persistencia/borrado en el dispositivo físico.
+
+
+## Fase 5: conexión del modo manos libres al motor local
+
+- Cuando el GGUF ya está descargado y verificado, las preguntas abiertas recibidas por `VoiceWakeService` se procesan con el mismo runtime llama.cpp/JNI.
+- Si el modelo aún no está cargado en el proceso, el servicio intenta cargarlo en su executor de fondo antes de generar la respuesta.
+- Las respuestas del modelo local se leen con Android TextToSpeech; esta ruta no llama al servicio remoto de TTS.
+- El historial y los recuerdos explícitos se comparten con la memoria local de la app.
+- Si el modelo todavía no está descargado/verificado, se conserva la ruta online existente para las preguntas abiertas. No se presenta esa ruta como offline.
+- La integración de voz aún requiere compilación y prueba en dispositivo: activación por palabra clave, carga del modelo desde servicio, respuesta hablada, uso de RAM/temperatura y modo avión.
