@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                             if (!LocalModelManager.isModelReady(this@MainActivity)) {
                                 "El modelo local todavía no está descargado y verificado. Descarga Qwen3 y verifica el archivo para conversar sin conexión."
                             } else {
-                                val loadError = if (localModelLoaded) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this@MainActivity).absolutePath)
+                                val loadError = if (localModelLoaded || NativeLlamaBridge.isModelLoaded()) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this@MainActivity).absolutePath)
                                 if (loadError != null) "No pude cargar el cerebro local: $loadError"
                                 else NativeLlamaBridge.generate(ConversationMemory.buildLocalPrompt(this@MainActivity, message), 96)
                             }
