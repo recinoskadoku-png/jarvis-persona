@@ -45,6 +45,13 @@ std::string token_piece(const llama_vocab * vocab, llama_token token) {
 }
 
 extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_jarvis_personal_NativeLlamaBridge_nativeIsModelLoaded(JNIEnv * /* env */, jobject /* thiz */) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return (g_model != nullptr && g_context != nullptr) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_jarvis_personal_NativeLlamaBridge_nativeRuntimeInfo(JNIEnv *env, jobject /* thiz */) {
     const char *info = llama_print_system_info();
