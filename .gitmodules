@@ -1,0 +1,4 @@
+[submodule "integrations/OpenJarvis"]
+	path = integrations/OpenJarvis
+	url = https://github.com/open-jarvis/OpenJarvis.git
+	branch = main
