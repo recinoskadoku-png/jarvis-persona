@@ -369,12 +369,12 @@ class MainActivity : ComponentActivity() {
                                 AlertDialog(
                                     onDismissRequest = { showClearMemoryDialog = false },
                                     title = { Text("Borrar memoria de Jarvis") },
-                                    text = { Text("Se eliminarán las conversaciones guardadas en este teléfono. Esta acción no se puede deshacer.") },
+                                    text = { Text("Se eliminarán el historial y todos los recuerdos importantes guardados por ti en este teléfono. Esta acción no se puede deshacer.") },
                                     confirmButton = {
                                         TextButton(onClick = {
                                             ConversationMemory.clear(this@MainActivity)
                                             showClearMemoryDialog = false
-                                            reply = "He borrado la memoria de conversaciones guardada en este teléfono."
+                                            reply = "He borrado todo el historial y los recuerdos guardados en este teléfono."
                                         }) { Text("BORRAR MEMORIA") }
                                     },
                                     dismissButton = {
@@ -591,7 +591,7 @@ class MainActivity : ComponentActivity() {
                                     OutlinedButton(
                                         onClick = { showClearMemoryDialog = true },
                                         modifier = Modifier.fillMaxWidth()
-                                    ) { Text("BORRAR MEMORIA DE CONVERSACIONES") }
+                                    ) { Text("BORRAR TODA LA MEMORIA") }
                                     Text(
                                         if (localModelLoaded) "Chat local activo: las respuestas se generan en este teléfono."
                                         else "La primera descarga necesita internet. Después de verificarlo, puedes cargarlo y conversar sin conexión.",
