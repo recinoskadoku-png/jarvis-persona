@@ -39,7 +39,9 @@ object LocalModelManager {
     }
 
     fun modelFile(context: Context): File {
-        val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "jarvis-models")
+        val downloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: error("El almacenamiento externo privado no está disponible.")
+        val directory = File(downloads, "jarvis-models")
         if (!directory.exists()) directory.mkdirs()
         return File(directory, MODEL_NAME)
     }
@@ -121,7 +123,7 @@ object LocalModelManager {
                 digest.update(buffer, 0, count)
             }
         }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         if (!actual.equals(MODEL_SHA256, ignoreCase = true)) {
             file.delete()
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
