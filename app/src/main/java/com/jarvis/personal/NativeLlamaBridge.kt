@@ -1,10 +1,8 @@
 package com.jarvis.personal
 
 /**
- * Thin JNI entry point for the bundled llama.cpp runtime.
- *
- * This bootstrap only reports runtime capabilities. Model loading and token
- * generation are deliberately added in the next implementation stage.
+ * JNI bridge for the local llama.cpp engine.
+ * Native generation is serialized internally and uses a 2048-token context.
  */
 object NativeLlamaBridge {
     init {
@@ -12,4 +10,15 @@ object NativeLlamaBridge {
     }
 
     external fun nativeRuntimeInfo(): String
+    external fun nativeLoadModel(modelPath: String): String
+    external fun nativeGenerate(prompt: String, maxTokens: Int): String
+    external fun nativeUnloadModel()
+
+    fun loadModel(modelPath: String): String? =
+        nativeLoadModel(modelPath).takeIf { it.isNotBlank() }
+
+    fun generate(prompt: String, maxTokens: Int = 160): String =
+        nativeGenerate(prompt, maxTokens)
+
+    fun unload() = nativeUnloadModel()
 }
