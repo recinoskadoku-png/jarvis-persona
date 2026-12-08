@@ -15,7 +15,7 @@ Este despliegue es una prueba inicial. La app Android existente y la función Su
 2. Conecta este repositorio y selecciona la rama `deploy-openjarvis-gemini-render`.
 3. Render detectará `render.yaml`.
 4. Cuando lo solicite, introduce una clave de Google Gemini como secreto `GOOGLE_API_KEY`. No la guardes en GitHub ni en la app Android.
-5. Deja que Render genere `OPENJARVIS_API_KEY); guárdala como secreto.
+5. Deja que Render genere `OPENJARVIS_API_KEY`; guárdala como secreto.
 6. Espera a que la comprobación `/health` esté correcta y copia la URL HTTPS del servicio.
 
 ## Verificación
