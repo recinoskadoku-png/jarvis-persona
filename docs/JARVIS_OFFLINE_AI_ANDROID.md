@@ -18,14 +18,14 @@ Permitir que las respuestas conversacionales de JARVIS se generen en el propio t
 1. **Runtime nativo local:** integrar llama.cpp mediante Android NDK/JNI para ABI arm64-v8a. Cargar el modelo desde almacenamiento privado de la app y ejecutar inferencia en un dispatcher de fondo.
 2. **Modelo:** descargar el GGUF sólo después de que el usuario elija instalarlo y verificar tamaño/hash; guardar en almacenamiento privado persistente. Nunca empaquetar el GGUF dentro del APK.
 3. **Cliente local:** crear una interfaz de proveedor de IA que permita a MainActivity y VoiceWakeService usar el motor local sin bloquear el hilo principal.
-4. **Memoria:** historial y recuerdos explícitos en Room/SQLite local, con límites, borrado y retención configurables. No enviar conversaciones a servicios remotos.
+4. **Memoria:** historial breve y recuerdos importantes solicitados explícitamente, almacenados en SharedPreferences privado de la app, con límites y borrado conjunto. No se sincronizan ni se envían como memoria a servicios remotos.
 5. **Voz:** conservar Vosk para reconocimiento offline y Android TextToSpeech como voz de respaldo local. No depender de TTS Gemini.
 6. **Herramientas Android:** mantener el intérprete local de comandos y los servicios existentes; el LLM propone/intenta clasificar acciones, pero la app valida permisos, confirmaciones y parámetros antes de ejecutarlas.
 7. **Modo sin red:** después de descargar el modelo, la ruta de chat no debe llamar CloudJarvisClient ni abrir conexiones. La nube puede quedar como opción separada y desactivada por defecto, nunca como fallback silencioso.
 
 ## Estado del código inspeccionado
 
-- `MainActivity.kt` llama actualmente a `CloudJarvisClient.ask()` para respuestas que no reconoce el intérprete local.
+- `MainActivity.kt` usa el motor local cuando el modelo está cargado; mientras no esté cargado, la ruta de chat existente puede usar `CloudJarvisClient.ask()`.
 - `CloudJarvisClient.kt` realiza llamadas HTTP a la Edge Function Supabase para chat y TTS.
 - `VoiceWakeService.kt` ya usa Vosk para reconocimiento de voz offline.
 - `app/build.gradle.kts` actualmente no configura NDK/CMake ni incluye runtime LLM.
@@ -38,7 +38,7 @@ Permitir que las respuestas conversacionales de JARVIS se generen en el propio t
 1. Añadir runtime llama.cpp JNI compatible con la configuración real del proyecto, fijado a un commit upstream concreto y con avisos/licencia conservados.
 2. Implementar carga/descarga segura del GGUF, progreso, espacio libre, cancelación, verificación de integridad y recuperación de errores.
 3. Implementar `LocalJarvisEngine` con generación en streaming, cancelación, límites de contexto y liberación de memoria.
-4. Añadir memoria local SQLite/Room y contexto conversacional con tamaño acotado.
+4. Añadir memoria local acotada: historial reciente y recuerdos explícitos, con control para borrar todo.
 5. Cambiar el flujo de chat para preferir exclusivamente el motor local cuando esté instalado; mostrar un aviso claro si falta el modelo, sin invocar nube.
 6. Configurar TTS local y conservar Vosk.
 7. Actualizar CI para compilar arm64-v8a y generar APK.
@@ -81,4 +81,16 @@ La configuración de Android arm64 sigue las opciones de compilación portables 
 - El código nativo configura contexto de 2048 tokens, lote de 512 y ejecución CPU con 4 hilos como punto de partida.
 - Cada solicitud limpia el KV/memory state para evitar mezclar conversaciones; la memoria conversacional persistente aún está pendiente.
 - Se aplica una plantilla de conversación Qwen3 en español y un límite de salida de 256 tokens.
-- Esta implementación está pendiente de compilación y pruebas. Aún no está conectada al flujo principal de chat, por lo que JARVIS no debe considerarse offline funcional todavía.
+- El puente ya está conectado al flujo de chat de `MainActivity` cuando el modelo está cargado. La integración aún requiere confirmar la compilación más reciente y realizar pruebas reales de carga, inferencia, reinicio y modo avión en el Redmi 12.
+
+
+## Fase 4: memoria local y recuerdos explícitos
+
+- El chat local construye su prompt con hasta 20 intercambios recientes, limitado a unos 1,800 caracteres.
+- La memoria duradera sólo guarda frases explícitas del usuario como «recuerda que», «guarda que», «anota que» y preferencias expresadas con «prefiero».
+- Se conservan hasta 25 recuerdos, cada uno limitado a 240 caracteres; el contexto de recuerdos añadido al prompt está limitado a unos 1,200 caracteres.
+- Se omiten entradas que coinciden con una lista conservadora de posibles datos sensibles (credenciales, datos bancarios, salud y otros). Este filtro no sustituye una revisión de privacidad y no debe usarse para guardar secretos.
+- El botón «BORRAR TODA LA MEMORIA» elimina tanto el historial como los recuerdos guardados.
+- Los datos permanecen en SharedPreferences privado de la app en este dispositivo. No se afirma que estén cifrados de extremo a extremo ni sincronizados.
+- La memoria semántica automática y la gestión de tareas/recordatorios son etapas separadas; esta fase no convierte por sí sola una frase en una alarma o tarea programada.
+- Pendiente: confirmar CI para este cambio y validar persistencia/borrado en el dispositivo físico.
