@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ "feature/jarvis-offline-android" ]
+concurrency:
+  group: jarvis-offline-android-build
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
