@@ -114,7 +114,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
         "<|im_start|>system\nEres JARVIS 3.0, un asistente personal útil, claro y respetuoso. "
         "Responde siempre en español, de forma directa. No afirmes haber realizado acciones "
         "en el teléfono; las acciones se validan por los módulos locales de Android.<|im_end|>\n"
-        "<|im_start|>user\n" + user_text + "<|im_end|>\n"
+        "<|im_start|>user\n" + user_text + "\n/no_think<|im_end|>\n"
         "<|im_start|>assistant\n";
 
     const llama_vocab *vocab = llama_model_get_vocab(g_model);
