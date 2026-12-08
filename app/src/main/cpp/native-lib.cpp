@@ -12,7 +12,8 @@ llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
 bool g_backend_initialized = false;
 constexpr uint32_t kContextSize = 2048;
-constexpr uint32_t kBatchSize = 512;
+constexpr uint32_t kBatchSize = 128;
+constexpr uint32_t kMicroBatchSize = 64;
 
 void release_model() {
     if (g_context != nullptr) {
@@ -71,7 +72,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeLoadModel(JNIEnv *env, jobject 
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx = kContextSize;
     context_params.n_batch = kBatchSize;
-    context_params.n_ubatch = kBatchSize;
+    context_params.n_ubatch = kMicroBatchSize;
     context_params.n_threads = 4;
     context_params.n_threads_batch = 4;
     g_context = llama_init_from_model(g_model, context_params);
