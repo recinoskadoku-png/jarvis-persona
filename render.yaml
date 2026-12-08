@@ -10,7 +10,7 @@ services:
     dockerContext: .
     dockerCommand: serve --host 0.0.0.0 --port 10000 --engine cloud --model gemini-2.5-flash --agent orchestrator
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeployTrigger: commit
     envVars:
       - key: PORT
         value: "10000"
