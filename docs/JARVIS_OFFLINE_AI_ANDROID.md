@@ -73,3 +73,12 @@ La configuración de Android arm64 sigue las opciones de compilación portables 
 - Al terminar, calcula SHA-256 y sólo marca el modelo como disponible si coincide con el hash publicado: `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`.
 - La descarga inicial requiere conexión; el uso del archivo verificado no requiere conexión.
 - Esta etapa añade el gestor de descarga/verificación, pero todavía falta conectarlo a una pantalla de descarga y al cargador JNI de inferencia.
+
+
+## Fase 3: primera inferencia JNI
+
+- El puente Kotlin/C++ ya expone carga del GGUF, generación de texto y descarga del modelo de memoria.
+- El código nativo configura contexto de 2048 tokens, lote de 512 y ejecución CPU con 4 hilos como punto de partida.
+- Cada solicitud limpia el KV/memory state para evitar mezclar conversaciones; la memoria conversacional persistente aún está pendiente.
+- Se aplica una plantilla de conversación Qwen3 en español y un límite de salida de 256 tokens.
+- Esta implementación está pendiente de compilación y pruebas. Aún no está conectada al flujo principal de chat, por lo que JARVIS no debe considerarse offline funcional todavía.
