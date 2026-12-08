@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val supabasePublishableKey = System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: ""
+
 android {
     namespace = "com.jarvis.personal"
     compileSdk = 35
@@ -16,7 +18,7 @@ android {
         versionCode = 3
         versionName = "3.0"
         buildConfigField("String", "SUPABASE_URL", "\"https://gpcgaxjatyexfovpverj.supabase.co\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\u0024{System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: ""}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
