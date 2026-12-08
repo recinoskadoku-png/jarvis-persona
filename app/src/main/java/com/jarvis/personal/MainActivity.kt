@@ -221,12 +221,14 @@ class MainActivity : ComponentActivity() {
                                     if (localModelLoaded) {
                                         Thread {
                                             val localReply = try {
-                                                NativeLlamaBridge.generate(phrase, 160)
+                                                val prompt = ConversationMemory.buildLocalPrompt(this@MainActivity, phrase)
+                                                NativeLlamaBridge.generate(prompt, 160)
                                             } catch (error: Throwable) {
                                                 "No pude responder con el modelo local: ${error.message ?: "error del motor"}"
                                             }
                                             runOnUiThread {
                                                 reply = localReply
+                                                ConversationMemory.rememberExchange(this@MainActivity, phrase, localReply)
                                                 speakOffline(localReply)
                                             }
                                         }.start()
@@ -235,6 +237,7 @@ class MainActivity : ComponentActivity() {
                                             runOnUiThread {
                                                 if (!cloudReply.isNullOrBlank()) {
                                                     reply = cloudReply
+                                                    ConversationMemory.rememberExchange(this@MainActivity, phrase, cloudReply)
                                                     speak(cloudReply)
                                                 } else {
                                                     reply = "No hay modelo local cargado y tampoco pude conectar con el servicio en línea."
