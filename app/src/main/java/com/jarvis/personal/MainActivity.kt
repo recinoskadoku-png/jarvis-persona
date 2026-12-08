@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
             var showAuthorizedApps by remember { mutableStateOf(false) }
+            var showClearMemoryDialog by remember { mutableStateOf(false) }
             var showVoicePicker by remember { mutableStateOf(false) }
             var selectedVoice by remember {
                 mutableStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getString("voice", "Charon") ?: "Charon")
@@ -364,6 +365,23 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            if (showClearMemoryDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { showClearMemoryDialog = false },
+                                    title = { Text("Borrar memoria de Jarvis") },
+                                    text = { Text("Se eliminarán las conversaciones guardadas en este teléfono. Esta acción no se puede deshacer.") },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            ConversationMemory.clear(this@MainActivity)
+                                            showClearMemoryDialog = false
+                                            reply = "He borrado la memoria de conversaciones guardada en este teléfono."
+                                        }) { Text("BORRAR MEMORIA") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showClearMemoryDialog = false }) { Text("CANCELAR") }
+                                    }
+                                )
+                            }
                             if (showAuthorizedApps) {
                                 AlertDialog(
                                     onDismissRequest = { showAuthorizedApps = false },
@@ -570,6 +588,10 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = !localModelLoaded
                                     ) { Text("CARGAR CEREBRO LOCAL EN MEMORIA") }
+                                    OutlinedButton(
+                                        onClick = { showClearMemoryDialog = true },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("BORRAR MEMORIA DE CONVERSACIONES") }
                                     Text(
                                         if (localModelLoaded) "Chat local activo: las respuestas se generan en este teléfono."
                                         else "La primera descarga necesita internet. Después de verificarlo, puedes cargarlo y conversar sin conexión.",
