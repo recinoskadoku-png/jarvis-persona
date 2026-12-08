@@ -63,3 +63,13 @@ Permitir que las respuestas conversacionales de JARVIS se generen en el propio t
 - La integración sólo se considerará funcional tras compilar el APK y probar inferencia real en el Redmi 12, incluido modo avión.
 
 La configuración de Android arm64 sigue las opciones de compilación portables documentadas por llama.cpp; no se fuerza una arquitectura de CPU concreta.
+
+
+## Fase 2: descarga segura del modelo
+
+- Se selecciona el archivo oficial `ggml-org/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf` (aprox. 1.28 GB, licencia indicada Apache-2.0).
+- `LocalModelManager` usa Android DownloadManager para transferir el archivo fuera del APK, con reanudación gestionada por Android y notificación de descarga.
+- Antes de iniciar, comprueba espacio disponible (mínimo 1.5 GB); el dispositivo ya reportó más de 3 GB libres.
+- Al terminar, calcula SHA-256 y sólo marca el modelo como disponible si coincide con el hash publicado: `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`.
+- La descarga inicial requiere conexión; el uso del archivo verificado no requiere conexión.
+- Esta etapa añade el gestor de descarga/verificación, pero todavía falta conectarlo a una pantalla de descarga y al cargador JNI de inferencia.
