@@ -601,6 +601,39 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(14.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x8835D9FF), RoundedCornerShape(18.dp)),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xEE0A1A2A))
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("CHAT DE TEXTO CON JARVIS", color = Color(0xFF35D9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Escribe aquí y pulsa ENVIAR. Si el modelo está verificado, la respuesta se genera en este teléfono sin internet.", color = Color(0xFFB5D4E3), style = MaterialTheme.typography.bodySmall)
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedTextField(
+                                        value = chatDraft,
+                                        onValueChange = { chatDraft = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !chatBusy,
+                                        placeholder = { Text("Escribe tu mensaje para Jarvis...") },
+                                        minLines = 2,
+                                        maxLines = 4
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Button(
+                                        onClick = sendChatMessage,
+                                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                                        enabled = !chatBusy && chatDraft.isNotBlank(),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (chatBusy) "JARVIS ESTÁ PENSANDO..." else "ENVIAR MENSAJE") }
+                                    if (chatBusy) {
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Spacer(Modifier.height(20.dp))
                             Button(
                                 onClick = {
