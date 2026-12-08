@@ -67,6 +67,13 @@ class MainActivity : ComponentActivity() {
             var jarvisVoiceVolume by remember {
                 mutableIntStateOf(CloudJarvisClient.voiceVolumePercent(this))
             }
+            var localModelStatus by remember {
+                mutableStateOf(
+                    if (LocalModelManager.isModelReady(this@MainActivity)) "Modelo local verificado"
+                    else "Modelo todavía no descargado"
+                )
+            }
+            var localModelProgress by remember { mutableIntStateOf(0) }
             val installedApps = remember { getLaunchableApps() }
             var authorizedPackages by remember {
                 mutableStateOf(getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
@@ -442,6 +449,87 @@ class MainActivity : ComponentActivity() {
                                     Text(reply, color = Color.White, style = MaterialTheme.typography.bodyLarge)
                                 }
                             }
+                            Spacer(Modifier.height(14.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5535D9FF), RoundedCornerShape(16.dp)),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xCC0A1A2A))
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("CEREBRO LOCAL · SIN INTERNET", color = Color(0xFF35D9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(localModelStatus, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                    if (localModelProgress > 0) {
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(
+                                            progress = { localModelProgress / 100f },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text("$localModelProgress%", color = Color(0xFFB5D4E3), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                val id = LocalModelManager.enqueueDownload(this@MainActivity)
+                                                if (id == -1L) {
+                                                    localModelStatus = "El modelo ya está instalado y verificado."
+                                                } else {
+                                                    localModelProgress = 0
+                                                    localModelStatus = "Descarga iniciada. Android mostrará el progreso en notificaciones."
+                                                }
+                                            } catch (error: Exception) {
+                                                localModelStatus = error.message ?: "No pude iniciar la descarga."
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("DESCARGAR MODELO QWEN3 · 1.28 GB") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val state = LocalModelManager.currentDownloadState(this@MainActivity)
+                                            if (state == null) {
+                                                localModelStatus = if (LocalModelManager.isModelReady(this@MainActivity))
+                                                    "Modelo local verificado."
+                                                else "No hay una descarga activa. Pulsa Descargar modelo."
+                                            } else {
+                                                localModelProgress = state.progressPercent
+                                                when (state.status) {
+                                                    android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                                                        localModelStatus = "Descarga completa. Verificando integridad SHA-256..."
+                                                        Thread {
+                                                            val verified = try {
+                                                                LocalModelManager.verifyCompletedDownload(this@MainActivity)
+                                                            } catch (_: Exception) {
+                                                                false
+                                                            }
+                                                            runOnUiThread {
+                                                                localModelStatus = if (verified) {
+                                                                    "Modelo descargado y verificado. Próximo paso: cargarlo en el motor local."
+                                                                } else {
+                                                                    "La verificación falló o la descarga no terminó correctamente. Vuelve a descargarlo."
+                                                                }
+                                                            }
+                                                        }.start()
+                                                    }
+                                                    android.app.DownloadManager.STATUS_FAILED ->
+                                                        localModelStatus = "La descarga falló (código ${state.reason}). Puedes intentarlo de nuevo."
+                                                    android.app.DownloadManager.STATUS_PAUSED ->
+                                                        localModelStatus = "Descarga pausada por Android (código ${state.reason})."
+                                                    else ->
+                                                        localModelStatus = "Descarga en curso: ${state.progressPercent}%."
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("ACTUALIZAR ESTADO Y VERIFICAR MODELO") }
+                                    Text(
+                                        "La primera descarga necesita internet. Después de verificarlo, el archivo queda guardado en el teléfono.",
+                                        color = Color(0xFFB5D4E3),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Spacer(Modifier.height(20.dp))
                             Button(
                                 onClick = {
