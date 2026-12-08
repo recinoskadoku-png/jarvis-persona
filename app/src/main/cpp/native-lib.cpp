@@ -2,11 +2,15 @@
 #include "llama.h"
 
 #include <algorithm>
+#include <android/log.h>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace {
+constexpr const char *kLogTag = "JarvisLlama";
+#define JARVIS_LOGI(...) __android_log_print(ANDROID_LOG_INFO, kLogTag, __VA_ARGS__)
+#define JARVIS_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, kLogTag, __VA_ARGS__)
 std::mutex g_mutex;
 llama_model * g_model = nullptr;
 llama_context * g_context = nullptr;
@@ -93,6 +97,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
     const std::string user_text(input);
     env->ReleaseStringUTFChars(user_prompt, input);
 
+    JARVIS_LOGI("nativeGenerate: solicitud recibida");
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_model == nullptr || g_context == nullptr) {
         return env->NewStringUTF("ERROR: El modelo local todavía no está cargado.");
@@ -111,11 +116,13 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
     if (needed <= 0 || needed >= static_cast<int32_t>(kContextSize)) {
         return env->NewStringUTF("ERROR: El mensaje supera el contexto disponible.");
     }
+    JARVIS_LOGI("nativeGenerate: prompt tokenizado, %d tokens", needed);
     std::vector<llama_token> tokens(static_cast<size_t>(needed));
     const int32_t token_count = llama_tokenize(vocab, prompt.c_str(),
         static_cast<int32_t>(prompt.size()), tokens.data(), needed, true, true);
     if (token_count < 0) return env->NewStringUTF("ERROR: No se pudo tokenizar el mensaje.");
 
+    JARVIS_LOGI("nativeGenerate: iniciando prefill");
     llama_memory_clear(llama_get_memory(g_context), true);
     llama_batch_ext *batch = llama_batch_ext_init(g_context);
     if (batch == nullptr) return env->NewStringUTF("ERROR: No se pudo preparar el lote de inferencia.");
@@ -144,6 +151,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
     }
 
     if (!prompt_ok) {
+        JARVIS_LOGE("nativeGenerate: fallo durante prefill en posicion %d", position);
         llama_batch_ext_free(batch);
         return env->NewStringUTF("ERROR: Falló el procesamiento del mensaje.");
     }
@@ -156,8 +164,9 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
+    JARVIS_LOGI("nativeGenerate: prefill completado, iniciando generación");
     std::string answer;
-    const int32_t limit = std::max(1, std::min(static_cast<int32_t>(max_tokens), 256));
+    const int32_t limit = std::max(1, std::min(static_cast<int32_t>(max_tokens), 128));
     for (int32_t generated = 0; generated < limit; ++generated) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -175,6 +184,7 @@ Java_com_jarvis_personal_NativeLlamaBridge_nativeGenerate(JNIEnv *env, jobject /
 
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
+    JARVIS_LOGI("nativeGenerate: generación finalizada, %zu caracteres", answer.size());
     if (answer.empty()) answer = "No pude generar una respuesta. Inténtalo de nuevo.";
     return env->NewStringUTF(answer.c_str());
 }
