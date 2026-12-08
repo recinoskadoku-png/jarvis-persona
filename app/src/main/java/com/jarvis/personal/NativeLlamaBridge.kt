@@ -9,10 +9,13 @@ object NativeLlamaBridge {
         System.loadLibrary("jarvis_llama")
     }
 
+    external fun nativeIsModelLoaded(): Boolean
     external fun nativeRuntimeInfo(): String
     external fun nativeLoadModel(modelPath: String): String
     external fun nativeGenerate(prompt: String, maxTokens: Int): String
     external fun nativeUnloadModel()
+
+    fun isModelLoaded(): Boolean = nativeIsModelLoaded()
 
     fun loadModel(modelPath: String): String? =
         nativeLoadModel(modelPath).takeIf { it.isNotBlank() }
