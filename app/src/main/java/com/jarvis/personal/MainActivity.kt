@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             var heard by remember { mutableStateOf("Pulsa el botón y habla conmigo.") }
             var reply by remember { mutableStateOf("Hola. Soy JARVIS 3.0. ¿En qué puedo ayudarte?") }
+            var chatDraft by remember { mutableStateOf("") }
+            var chatBusy by remember { mutableStateOf(false) }
             var listening by remember { mutableStateOf(false) }
             var whatsappStep by remember { mutableIntStateOf(0) }
             var contactName by remember { mutableStateOf("") }
@@ -82,6 +84,38 @@ class MainActivity : ComponentActivity() {
                     .getStringSet("packages", emptySet()).orEmpty().toSet())
             }
 
+            val sendChatMessage = {
+                val message = chatDraft.trim()
+                if (message.isNotEmpty() && !chatBusy) {
+                    chatDraft = ""
+                    heard = message
+                    reply = "Estoy preparando el cerebro local para responder..."
+                    chatBusy = true
+                    Thread {
+                        val answer = try {
+                            if (!LocalModelManager.isModelReady(this@MainActivity)) {
+                                "El modelo local todavía no está descargado y verificado. Descarga Qwen3 y verifica el archivo para conversar sin conexión."
+                            } else {
+                                val loadError = if (localModelLoaded) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this@MainActivity).absolutePath)
+                                if (loadError != null) "No pude cargar el cerebro local: $loadError"
+                                else NativeLlamaBridge.generate(ConversationMemory.buildLocalPrompt(this@MainActivity, message), 160)
+                            }
+                        } catch (error: Throwable) {
+                            "No pude responder con el modelo local: " + (error.message ?: "error del motor")
+                        }
+                        runOnUiThread {
+                            chatBusy = false
+                            reply = answer
+                            if (!answer.startsWith("ERROR:", true) && !answer.startsWith("No pude", true) && !answer.startsWith("El modelo local todavía", true) && answer.isNotBlank()) {
+                                localModelLoaded = true
+                                localModelStatus = "Cerebro local cargado y conversación lista."
+                                ConversationMemory.rememberExchange(this@MainActivity, message, answer)
+                                speakOffline(answer)
+                            }
+                        }
+                    }.apply { name = "jarvis-local-chat" }.start()
+                }
+            }
             val startProtectedListening = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
