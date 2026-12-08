@@ -1334,7 +1334,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         executor.execute {
             val response = try {
                 val prompt = ConversationMemory.buildLocalPrompt(this, userText)
-                val loadError = NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this).absolutePath)
+                val loadError = if (NativeLlamaBridge.isModelLoaded()) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this).absolutePath)
                 if (loadError != null) {
                     "No pude cargar el modelo local: $loadError"
                 } else {
