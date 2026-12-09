@@ -33,9 +33,42 @@ object ConversationMemory {
             chars += size
         }
         selected.reverse()
-        val transcript = selected.joinToString("\n") { turn ->
-            "Usuario: ${turn.optString("user")}\nJARVIS: ${turn.optString("assistant")}"
+        val facts = readFacts(context)
+        val remembered = mutableListOf<String>()
+        var factChars = 0
+        for (index in facts.length() - 1 downTo 0) {
+            val fact = facts.optString(index)
+            if (fact.isBlank()) continue
+            if (factChars + fact.length > MAX_FACT_CONTEXT_CHARS && remembered.isNotEmpty()) break
+            remembered.add(fact)
+            factChars += fact.length
         }
+        remembered.reverse()
+        return buildString {
+            append("<|im_start|>system\\n")
+            append("Eres JARVIS 3.0, asistente personal en español. ")
+            append("Responde de forma clara, directa y natural. ")
+            append("Usa los recuerdos y el historial para mantener continuidad. ")
+            append("No inventes datos ni afirmes haber realizado acciones en el teléfono. ")
+            append("Si no sabes algo, dilo con honestidad.\\n")
+            if (remembered.isNotEmpty()) {
+                append("Recuerdos importantes guardados por el usuario:\\n")
+                remembered.forEach { append("- ").append(it).append("\\n") }
+            }
+            append("<|im_end|>\\n")
+            selected.forEach { turn ->
+                append("<|im_start|>user\\n")
+                append(turn.optString("user").take(500))
+                append("<|im_end|>\\n")
+                append("<|im_start|>assistant\\n")
+                append(turn.optString("assistant").take(700))
+                append("<|im_end|>\\n")
+            }
+            append("<|im_start|>user\\n")
+            append(currentMessage.take(700))
+            append("\\n/no_think<|im_end|>\\n")
+            append("<|im_start|>assistant\\n")
+        }    }
         val facts = readFacts(context)
         val remembered = mutableListOf<String>()
         var factChars = 0
