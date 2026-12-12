@@ -54,12 +54,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             var heard by remember { mutableStateOf("Pulsa el botón y habla conmigo.") }
             var reply by remember { mutableStateOf("Hola. Soy JARVIS 3.0. ¿En qué puedo ayudarte?") }
+            var chatDraft by remember { mutableStateOf("") }
+            var chatBusy by remember { mutableStateOf(false) }
             var listening by remember { mutableStateOf(false) }
             var whatsappStep by remember { mutableIntStateOf(0) }
             var contactName by remember { mutableStateOf("") }
             var contactPhone by remember { mutableStateOf("") }
             var messageText by remember { mutableStateOf("") }
             var showAuthorizedApps by remember { mutableStateOf(false) }
+            var showClearMemoryDialog by remember { mutableStateOf(false) }
             var showVoicePicker by remember { mutableStateOf(false) }
             var selectedVoice by remember {
                 mutableStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getString("voice", "Charon") ?: "Charon")
@@ -67,12 +70,52 @@ class MainActivity : ComponentActivity() {
             var jarvisVoiceVolume by remember {
                 mutableIntStateOf(CloudJarvisClient.voiceVolumePercent(this))
             }
+            var localModelStatus by remember {
+                mutableStateOf(
+                    if (LocalModelManager.isModelReady(this@MainActivity)) "Modelo local verificado"
+                    else "Modelo todavía no descargado"
+                )
+            }
+            var localModelProgress by remember { mutableIntStateOf(0) }
+            var localModelLoaded by remember { mutableStateOf(false) }
             val installedApps = remember { getLaunchableApps() }
             var authorizedPackages by remember {
                 mutableStateOf(getSharedPreferences("jarvis_authorized_apps", MODE_PRIVATE)
                     .getStringSet("packages", emptySet()).orEmpty().toSet())
             }
 
+            val sendChatMessage = {
+                val message = chatDraft.trim()
+                if (message.isNotEmpty() && !chatBusy) {
+                    chatDraft = ""
+                    heard = message
+                    reply = "Estoy preparando el cerebro local para responder..."
+                    chatBusy = true
+                    Thread {
+                        val answer = try {
+                            if (!LocalModelManager.isModelReady(this@MainActivity)) {
+                                "El modelo local todavía no está descargado y verificado. Descarga Qwen3 y verifica el archivo para conversar sin conexión."
+                            } else {
+                                val loadError = if (localModelLoaded || NativeLlamaBridge.isModelLoaded()) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this@MainActivity).absolutePath)
+                                if (loadError != null) "No pude cargar el cerebro local: $loadError"
+                                else NativeLlamaBridge.generate(ConversationMemory.buildLocalPrompt(this@MainActivity, message), 96)
+                            }
+                        } catch (error: Throwable) {
+                            "No pude responder con el modelo local: " + (error.message ?: "error del motor")
+                        }
+                        runOnUiThread {
+                            chatBusy = false
+                            reply = answer
+                            if (!answer.startsWith("ERROR:", true) && !answer.startsWith("No pude", true) && !answer.startsWith("El modelo local todavía", true) && answer.isNotBlank()) {
+                                localModelLoaded = true
+                                localModelStatus = "Cerebro local cargado y conversación lista."
+                                ConversationMemory.rememberExchange(this@MainActivity, message, answer)
+                                speakOffline(answer)
+                            }
+                        }
+                    }.apply { name = "jarvis-local-chat" }.start()
+                }
+            }
             val startProtectedListening = {
                 val serviceIntent = Intent(this@MainActivity, VoiceWakeService::class.java)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -210,14 +253,44 @@ class MainActivity : ComponentActivity() {
                                 reply = handleCommand(phrase)
                                 if (reply.startsWith("Te escuché decir:")) {
                                     reply = "Déjame pensar un momento."
-                                    CloudJarvisClient.ask(phrase) { cloudReply ->
-                                        runOnUiThread {
-                                            if (!cloudReply.isNullOrBlank()) {
-                                                reply = cloudReply
-                                                speak(cloudReply)
-                                            } else {
-                                                reply = "No pude conectar con mi cerebro en la nube. Puedo seguir ayudándote con mis funciones locales."
-                                                speak(reply)
+                                    if (LocalModelManager.isModelReady(this@MainActivity)) {
+                                        Thread {
+                                            val localReply = try {
+                                                val loadError = if (localModelLoaded) null else NativeLlamaBridge.loadModel(
+                                                    LocalModelManager.modelFile(this@MainActivity).absolutePath
+                                                )
+                                                if (loadError != null) {
+                                                    "No pude cargar el cerebro local: $loadError"
+                                                } else {
+                                                    val prompt = ConversationMemory.buildLocalPrompt(this@MainActivity, phrase)
+                                                    NativeLlamaBridge.generate(prompt, 96)
+                                                }
+                                            } catch (error: Throwable) {
+                                                "No pude responder con el modelo local: ${error.message ?: "error del motor"}"
+                                            }
+                                            runOnUiThread {
+                                                if (!localReply.startsWith("No pude", true) && !localReply.startsWith("ERROR:", true)) {
+                                                    localModelLoaded = true
+                                                    localModelStatus = "Cerebro local cargado y conversación lista."
+                                                }
+                                                reply = localReply
+                                                if (!localReply.startsWith("No pude", true) && !localReply.startsWith("ERROR:", true)) {
+                                                    ConversationMemory.rememberExchange(this@MainActivity, phrase, localReply)
+                                                }
+                                                speakOffline(localReply)
+                                            }
+                                        }.apply { name = "jarvis-local-voice" }.start()
+                                    } else {
+                                        CloudJarvisClient.ask(phrase) { cloudReply ->
+                                            runOnUiThread {
+                                                if (!cloudReply.isNullOrBlank()) {
+                                                    reply = cloudReply
+                                                    ConversationMemory.rememberExchange(this@MainActivity, phrase, cloudReply)
+                                                    speak(cloudReply)
+                                                } else {
+                                                    reply = "No hay modelo local cargado y tampoco pude conectar con el servicio en línea."
+                                                    speakOffline(reply)
+                                                }
                                             }
                                         }
                                     }
@@ -339,6 +412,23 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            if (showClearMemoryDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { showClearMemoryDialog = false },
+                                    title = { Text("Borrar memoria de Jarvis") },
+                                    text = { Text("Se eliminarán el historial y todos los recuerdos importantes guardados por ti en este teléfono. Esta acción no se puede deshacer.") },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            ConversationMemory.clear(this@MainActivity)
+                                            showClearMemoryDialog = false
+                                            reply = "He borrado todo el historial y los recuerdos guardados en este teléfono."
+                                        }) { Text("BORRAR MEMORIA") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showClearMemoryDialog = false }) { Text("CANCELAR") }
+                                    }
+                                )
+                            }
                             if (showAuthorizedApps) {
                                 AlertDialog(
                                     onDismissRequest = { showAuthorizedApps = false },
@@ -442,6 +532,155 @@ class MainActivity : ComponentActivity() {
                                     Text(reply, color = Color.White, style = MaterialTheme.typography.bodyLarge)
                                 }
                             }
+                            Spacer(Modifier.height(14.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5535D9FF), RoundedCornerShape(16.dp)),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xCC0A1A2A))
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("CEREBRO LOCAL · SIN INTERNET", color = Color(0xFF35D9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(localModelStatus, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                    if (localModelProgress > 0) {
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(
+                                            progress = { localModelProgress / 100f },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text("$localModelProgress%", color = Color(0xFFB5D4E3), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            try {
+                                                val id = LocalModelManager.enqueueDownload(this@MainActivity)
+                                                if (id == -1L) {
+                                                    localModelStatus = "El modelo ya está instalado y verificado."
+                                                } else {
+                                                    localModelProgress = 0
+                                                    localModelStatus = "Descarga iniciada. Android mostrará el progreso en notificaciones."
+                                                }
+                                            } catch (error: Exception) {
+                                                localModelStatus = error.message ?: "No pude iniciar la descarga."
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("DESCARGAR MODELO QWEN3 · 1.28 GB") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val state = LocalModelManager.currentDownloadState(this@MainActivity)
+                                            if (state == null) {
+                                                localModelStatus = if (LocalModelManager.isModelReady(this@MainActivity))
+                                                    "Modelo local verificado."
+                                                else "No hay una descarga activa. Pulsa Descargar modelo."
+                                            } else {
+                                                localModelProgress = state.progressPercent
+                                                when (state.status) {
+                                                    android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                                                        localModelStatus = "Descarga completa. Verificando integridad SHA-256..."
+                                                        Thread {
+                                                            val verified = try {
+                                                                LocalModelManager.verifyCompletedDownload(this@MainActivity)
+                                                            } catch (_: Exception) {
+                                                                false
+                                                            }
+                                                            runOnUiThread {
+                                                                localModelStatus = if (verified) {
+                                                                    "Modelo descargado y verificado. Próximo paso: cargarlo en el motor local."
+                                                                } else {
+                                                                    "La verificación falló o la descarga no terminó correctamente. Vuelve a descargarlo."
+                                                                }
+                                                            }
+                                                        }.start()
+                                                    }
+                                                    android.app.DownloadManager.STATUS_FAILED ->
+                                                        localModelStatus = "La descarga falló (código ${state.reason}). Puedes intentarlo de nuevo."
+                                                    android.app.DownloadManager.STATUS_PAUSED ->
+                                                        localModelStatus = "Descarga pausada por Android (código ${state.reason})."
+                                                    else ->
+                                                        localModelStatus = "Descarga en curso: ${state.progressPercent}%."
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("ACTUALIZAR ESTADO Y VERIFICAR MODELO") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (!LocalModelManager.isModelReady(this@MainActivity)) {
+                                                localModelStatus = "Primero descarga y verifica el modelo con SHA-256."
+                                            } else if (localModelLoaded) {
+                                                localModelStatus = "El modelo local ya está cargado y listo para conversar."
+                                            } else {
+                                                localModelStatus = "Cargando Qwen3 en memoria. Puede tardar un poco..."
+                                                Thread {
+                                                    val loadError = try {
+                                                        NativeLlamaBridge.loadModel(
+                                                            LocalModelManager.modelFile(this@MainActivity).absolutePath
+                                                        )
+                                                    } catch (error: Throwable) {
+                                                        error.message ?: "Error al iniciar el motor nativo."
+                                                    }
+                                                    runOnUiThread {
+                                                        if (loadError == null) {
+                                                            localModelLoaded = true
+                                                            localModelStatus = "Cerebro local cargado. Las respuestas del chat ya se generan en el teléfono."
+                                                        } else {
+                                                            localModelStatus = "No se pudo cargar el modelo: $loadError"
+                                                        }
+                                                    }
+                                                }.start()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !localModelLoaded
+                                    ) { Text("CARGAR CEREBRO LOCAL EN MEMORIA") }
+                                    OutlinedButton(
+                                        onClick = { showClearMemoryDialog = true },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("BORRAR TODA LA MEMORIA") }
+                                    Text(
+                                        if (localModelLoaded) "Chat local activo: las respuestas se generan en este teléfono."
+                                        else "La primera descarga necesita internet. Después de verificarlo, puedes cargarlo y conversar sin conexión.",
+                                        color = Color(0xFFB5D4E3),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x8835D9FF), RoundedCornerShape(18.dp)),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xEE0A1A2A))
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("CHAT DE TEXTO CON JARVIS", color = Color(0xFF35D9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Escribe aquí y pulsa ENVIAR. Si el modelo está verificado, la respuesta se genera en este teléfono sin internet.", color = Color(0xFFB5D4E3), style = MaterialTheme.typography.bodySmall)
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedTextField(
+                                        value = chatDraft,
+                                        onValueChange = { chatDraft = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !chatBusy,
+                                        placeholder = { Text("Escribe tu mensaje para Jarvis...") },
+                                        minLines = 2,
+                                        maxLines = 4
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Button(
+                                        onClick = sendChatMessage,
+                                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                                        enabled = !chatBusy && chatDraft.isNotBlank(),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (chatBusy) "JARVIS ESTÁ PENSANDO..." else "ENVIAR MENSAJE") }
+                                    if (chatBusy) {
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Spacer(Modifier.height(20.dp))
                             Button(
                                 onClick = {
@@ -714,6 +953,21 @@ class MainActivity : ComponentActivity() {
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@MainActivity))
             }, "jarvis_fallback")
             }
+        )
+    }
+
+    /** Local-only speech path used for replies generated by the on-device model. */
+    private fun speakOffline(message: String) {
+        speaker?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            android.os.Bundle().apply {
+                putFloat(
+                    TextToSpeech.Engine.KEY_PARAM_VOLUME,
+                    CloudJarvisClient.voiceVolume(this@MainActivity)
+                )
+            },
+            "jarvis_offline"
         )
     }
 

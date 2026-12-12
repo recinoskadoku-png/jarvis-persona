@@ -629,6 +629,8 @@ class VoiceWakeService : Service(), RecognitionListener {
                     if (localReply != null) {
                         rememberConversationTurn(original, localReply)
                         say(localReply)
+                    } else if (LocalModelManager.isModelReady(this)) {
+                        answerWithLocalModel(original)
                     } else {
                         speaking = true
                         speech?.setPause(true)
@@ -1317,11 +1319,71 @@ class VoiceWakeService : Service(), RecognitionListener {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
 
+    /**
+     * Usa el GGUF verificado para responder desde el servicio de voz.
+     * Si el modelo ya está cargado por MainActivity, reutiliza el runtime JNI.
+     * Si no, lo carga en el executor para no bloquear reconocimiento ni UI.
+     */
+    private fun answerWithLocalModel(userText: String) {
+        speaking = true
+        speech?.setPause(true)
+        if (ttsReady) {
+            tts?.speak("Un momento, estoy pensando aquí en el teléfono.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_local_thinking")
+        }
+        updateNotification("JARVIS está pensando con su modelo local")
+        executor.execute {
+            val response = try {
+                val prompt = ConversationMemory.buildLocalPrompt(this, userText)
+                val loadError = if (NativeLlamaBridge.isModelLoaded()) null else NativeLlamaBridge.loadModel(LocalModelManager.modelFile(this).absolutePath)
+                if (loadError != null) {
+                    "No pude cargar el modelo local: $loadError"
+                } else {
+                    NativeLlamaBridge.generate(prompt, 96)
+                }
+            } catch (error: Exception) {
+                "No pude responder con el modelo local: ${error.message ?: "error desconocido"}"
+            } catch (error: UnsatisfiedLinkError) {
+                "No está disponible el motor local de inteligencia en este momento."
+            }
+            mainHandler.post {
+                if (response.startsWith("ERROR:") || response.startsWith("No pude")) {
+                    sayOffline(response)
+                } else {
+                    rememberConversationTurn(userText, response)
+                    sayOffline(response)
+                }
+                updateNotification("Escuchando «JARVIS» · respuesta procesada en el teléfono")
+            }
+        }
+    }
+
+    /** Lee respuestas del motor local con Android TTS, sin solicitar voz en la nube. */
+    private fun sayOffline(message: String) {
+        speaking = true
+        speech?.setPause(true)
+        val result = if (ttsReady) {
+            tts?.speak(
+                message,
+                TextToSpeech.QUEUE_FLUSH,
+                android.os.Bundle().apply {
+                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
+                },
+                "jarvis_offline_reply"
+            ) ?: TextToSpeech.ERROR
+        } else TextToSpeech.ERROR
+        if (result == TextToSpeech.ERROR) {
+            speaking = false
+            speech?.setPause(false)
+            updateNotification("Respuesta local lista; el motor de voz del teléfono no está disponible")
+        }
+    }
+
     private fun rememberConversationTurn(userText: String, assistantText: String) {
         synchronized(conversationHistory) {
             conversationHistory.add(userText.take(1000) to assistantText.take(1500))
             while (conversationHistory.size > 6) conversationHistory.removeAt(0)
         }
+        ConversationMemory.rememberExchange(this, userText, assistantText)
     }
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
