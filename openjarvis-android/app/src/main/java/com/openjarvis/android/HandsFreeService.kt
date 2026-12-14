@@ -45,6 +45,8 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     @Volatile private var cachedToken: String? = null
     private var ttsReady = false
+    private var stopAfterSpeech = false
+    private var pendingSpeech: String? = null
     private var listening = false
     private var armed = false
     private val conversationContext = mutableListOf<Pair<String, String>>()
@@ -183,7 +185,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     private fun runLocalCommand(command: String): String? {
         val q = command.lowercase(Locale.ROOT)
         if (q in setOf("detener manos libres", "detener escucha", "apagar micrófono", "apagar microfono", "dejar de escuchar")) {
-            handler.post { stopSession() }
+            stopAfterSpeech = true
             return "De acuerdo. Voy a detener el modo manos libres."
         }
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -295,7 +297,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (!ttsReady || tts == null) {
-            listenAgain(1200)
+            pendingSpeech = message
             return
         }
         handler.removeCallbacks(listenRunnable)
@@ -308,10 +310,22 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             tts?.setSpeechRate(0.95f)
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) { handler.post { listenAgain(500) } }
+                override fun onDone(utteranceId: String?) {
+                    handler.post {
+                        if (stopAfterSpeech) stopSession() else listenAgain(500)
+                    }
+                }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { handler.post { listenAgain(1000) } }
+                override fun onError(utteranceId: String?) {
+                    handler.post {
+                        if (stopAfterSpeech) stopSession() else listenAgain(1000)
+                    }
+                }
             })
+            pendingSpeech?.let { message ->
+                pendingSpeech = null
+                speak(message)
+            }
         }
     }
 
