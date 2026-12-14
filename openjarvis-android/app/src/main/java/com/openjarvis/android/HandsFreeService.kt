@@ -1,0 +1,320 @@
+package com.openjarvis.android
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import androidx.core.app.NotificationCompat
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Opt-in hands-free session. It must be started by the visible Activity after
+ * the user grants microphone permission. Android displays a persistent notification.
+ */
+class HandsFreeService : Service(), TextToSpeech.OnInitListener {
+    private val handler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(100, TimeUnit.SECONDS)
+        .build()
+
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    @Volatile private var cachedToken: String? = null
+    private var ttsReady = false
+    private var listening = false
+    private var armed = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        tts = TextToSpeech(this, this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSession()
+            return START_NOT_STICKY
+        }
+
+        startForeground(NOTIFICATION_ID, buildNotification())
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak("El reconocimiento de voz no está disponible en este teléfono.")
+            handler.postDelayed({ stopSession() }, 2500)
+            return START_NOT_STICKY
+        }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(recognitionListener)
+            }
+        }
+        listenAgain(500)
+        return START_NOT_STICKY
+    }
+
+    private val recognitionListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true }
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() { listening = false }
+        override fun onError(error: Int) {
+            listening = false
+            // SpeechRecognizer sessions are one-shot; recreate the listening cycle.
+            listenAgain(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200 else 700)
+        }
+        override fun onResults(results: android.os.Bundle?) {
+            listening = false
+            val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull().orEmpty().trim()
+            if (phrase.isNotBlank()) processPhrase(phrase) else listenAgain(500)
+        }
+        override fun onPartialResults(partialResults: android.os.Bundle?) {}
+        override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+    }
+
+    private fun processPhrase(phrase: String) {
+        val normalized = phrase.lowercase(Locale("es", "SV")).trim()
+        if (!armed) {
+            if (!Regex("^jarvis\\b").containsMatchIn(normalized)) {
+                listenAgain(350)
+                return
+            }
+            armed = true
+            val command = normalized.replaceFirst(Regex("^jarvis[,.! ]*"), "").trim()
+            if (command.isBlank()) {
+                speak("Te escucho.")
+                return
+            }
+            handleCommand(command)
+            return
+        }
+        handleCommand(normalized)
+    }
+
+    private fun handleCommand(command: String) {
+        val local = runLocalCommand(command)
+        if (local != null) {
+            speak(local)
+            return
+        }
+        executor.execute {
+            try {
+                val answer = askBrain(command)
+                handler.post { speak(answer) }
+            } catch (e: Exception) {
+                val message = if (e is java.net.SocketTimeoutException) {
+                    "La respuesta está tardando demasiado. Comprueba tu conexión."
+                } else e.message ?: "No pude conectar con el cerebro de JARVIS."
+                handler.post { speak(message) }
+            }
+        }
+    }
+
+    private fun runLocalCommand(command: String): String? {
+        val q = command.lowercase(Locale.ROOT)
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+            return "He subido el volumen."
+        }
+        if (q.contains("baja") && q.contains("volumen") || q == "bajar volumen") {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+            return "He bajado el volumen."
+        }
+        val packageName = when {
+            q.contains("whatsapp") -> "com.whatsapp"
+            q.contains("youtube music") -> "com.google.android.apps.youtube.music"
+            q.contains("youtube") -> "com.google.android.youtube"
+            q.contains("chrome") -> "com.android.chrome"
+            q.contains("cámara") || q.contains("camara") -> "com.android.camera"
+            q.contains("ajustes") -> "com.android.settings"
+            q.contains("teléfono") || q.contains("llamadas") -> "com.google.android.dialer"
+            else -> null
+        }
+        if (packageName != null && (q.startsWith("abre") || q.startsWith("abrir"))) {
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+                ?: return "No encuentro esa aplicación instalada."
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launch)
+            return "Abriendo la aplicación."
+        }
+        val service = PhoneControlService.instance
+        val action = when {
+            q == "atrás" || q == "regresar" || q.contains("volver atrás") -> "back"
+            q == "inicio" || q.contains("ir al inicio") -> "home"
+            q.contains("aplicaciones recientes") -> "recents"
+            q.contains("notificaciones") -> "notifications"
+            q.contains("ajustes rápidos") -> "quick_settings"
+            else -> null
+        }
+        if (action != null) {
+            if (service == null) return "Activa el control de accesibilidad de OpenJarvis para usar ese gesto."
+            return if (service.runAction(action)) "Hecho." else "Android no permitió esa acción."
+        }
+        return null
+    }
+
+    private fun askBrain(message: String): String {
+        require(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
+            "Falta configurar la clave publicable de Supabase en la compilación."
+        }
+        val token = getSession()
+        val payload = JSONObject()
+            .put("message", message)
+            .put("context", JSONArray())
+        val request = Request.Builder()
+            .url("https://gpcgaxjatyexfovpverj.supabase.co/functions/v1/jarvis-ai")
+            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (!response.isSuccessful) {
+                if (response.code == 401) cachedToken = null
+                throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
+                    ?: "Error HTTP ${response.code} al consultar JARVIS.")
+            }
+            return json?.optString("reply")?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("El cerebro devolvió una respuesta vacía.")
+        }
+    }
+
+    private fun getSession(): String {
+        cachedToken?.let { return it }
+        val request = Request.Builder()
+            .url("https://gpcgaxjatyexfovpverj.supabase.co/auth/v1/signup")
+            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            .header("Content-Type", "application/json")
+            .post(JSONObject().put("data", JSONObject()).toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("No se pudo iniciar sesión en Supabase (HTTP ${response.code}).")
+            val token = JSONObject(body).optString("access_token")
+            if (token.isBlank()) throw IllegalStateException("Supabase no devolvió una sesión anónima.")
+            cachedToken = token
+            return token
+        }
+    }
+
+    private fun speak(message: String) {
+        if (message.isBlank()) {
+            listenAgain(400)
+            return
+        }
+        if (!ttsReady || tts == null) {
+            listenAgain(1200)
+            return
+        }
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-handsfree")
+        handler.postDelayed({ if (!listening) listenAgain(900) }, (message.length * 65L).coerceIn(1200L, 9000L))
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = tts?.setLanguage(Locale("es", "SV")) != TextToSpeech.LANG_MISSING_DATA
+            tts?.setSpeechRate(0.95f)
+        }
+    }
+
+    private fun listenAgain(delay: Long) {
+        handler.removeCallbacks(listenRunnable)
+        handler.postDelayed(listenRunnable, delay)
+    }
+
+    private val listenRunnable = Runnable {
+        if (listening || isStopped) return@Runnable
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-SV")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            listenAgain(1500)
+        }
+    }
+
+    @Volatile private var isStopped = false
+
+    private fun buildNotification(): Notification {
+        val stopIntent = PendingIntent.getService(
+            this, 2, Intent(this, HandsFreeService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = PendingIntent.getActivity(
+            this, 3, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("OpenJarvis está escuchando")
+            .setContentText("Di «Jarvis» para activar la conversación. Toca Detener para apagar el micrófono.")
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Detener", stopIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Modo manos libres", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun stopSession() {
+        isStopped = true
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        tts?.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        isStopped = true
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        tts?.stop()
+        tts?.shutdown()
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_STOP = "com.openjarvis.android.action.STOP_HANDS_FREE"
+        private const val CHANNEL_ID = "openjarvis_hands_free"
+        private const val NOTIFICATION_ID = 4102
+    }
+}
