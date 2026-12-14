@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.provider.CalendarContract
 import android.provider.AlarmClock
 import android.os.Bundle
+import android.os.Build
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -31,6 +32,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.UUID
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 
 private data class ChatMessage(val role: String, val content: String)
 
@@ -66,6 +72,10 @@ class MainActivity : ComponentActivity() {
             if (granted) launchSpeech(speechLauncher)
             else status = "Permite el micrófono para usar la voz."
         }
+        val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            status = if (granted) "Notificaciones permitidas. Ya puedo avisarte de tus recordatorios."
+                else "Activa las notificaciones de OpenJarvis en los ajustes del teléfono para recibir recordatorios."
+        }
 
         MaterialTheme(colorScheme = darkColorScheme()) {
             Scaffold { padding ->
@@ -90,6 +100,11 @@ class MainActivity : ComponentActivity() {
                         onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Activar control del teléfono") }
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Permitir notificaciones y recordatorios")
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech(speechLauncher)
@@ -134,6 +149,23 @@ class MainActivity : ComponentActivity() {
         val q = raw.lowercase(Locale.ROOT).trim()
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+
+        val reminderMatch = Regex("recuérdame\\s+(.+?)\\s+en\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
+        if (reminderMatch != null) {
+            val reminderText = reminderMatch.groupValues[1].trim().replaceFirstChar { it.uppercase(Locale("es", "SV")) }
+            val amount = reminderMatch.groupValues[2].toLongOrNull() ?: 0L
+            val unit = reminderMatch.groupValues[3]
+            val delayMinutes = when { unit.startsWith("hora") -> amount * 60; unit.startsWith("minuto") -> amount; else -> (amount + 59) / 60 }
+            if (reminderText.isNotBlank() && delayMinutes in 1..43200) {
+                val data = Data.Builder().putString(ReminderWorker.KEY_TITLE, reminderText).build()
+                val delay = if (unit.startsWith("segundo")) amount else delayMinutes
+                val delayUnit = if (unit.startsWith("segundo")) TimeUnit.SECONDS else TimeUnit.MINUTES
+                val request = OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, delayUnit).setInputData(data).build()
+                WorkManager.getInstance(this).enqueueUniqueWork("openjarvis-reminder-${UUID.randomUUID()}", androidx.work.ExistingWorkPolicy.KEEP, request)
+                return if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) "He programado el recordatorio, pero debes permitir las notificaciones de OpenJarvis para recibirlo." else "Listo. Te recordaré: $reminderText."
+            }
+            return "El recordatorio debe ser de hasta 30 días. Prueba: recuérdame tomar agua en 20 minutos."
+        }
 
         // Acciones nativas: Android conserva la confirmación y el control del usuario.
         if (q.contains("alarma") || q.contains("despiértame") || q.contains("despiertame")) {
