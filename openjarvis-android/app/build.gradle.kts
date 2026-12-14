@@ -11,8 +11,8 @@ android {
         applicationId = "com.openjarvis.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.5.0"
         buildConfigField("String", "SUPABASE_URL", "\"https://gpcgaxjatyexfovpverj.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: ""}\"")
     }
