@@ -107,6 +107,12 @@ class MainActivity : ComponentActivity() {
                 else "Activa las notificaciones de OpenJarvis en los ajustes del teléfono para recibir recordatorios."
         }
 
+        val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startHandsFreeSession()
+                status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+            } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
+        }
         val handsFreeMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -116,12 +122,6 @@ class MainActivity : ComponentActivity() {
                     status = "Modo manos libres activado. Di «Jarvis» para comenzar."
                 }
             } else status = "Debes permitir el micrófono para iniciar el modo manos libres."
-        }
-        val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                startHandsFreeSession()
-                status = "Modo manos libres activado. Di «Jarvis» para comenzar."
-            } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
         }
 
         MaterialTheme(colorScheme = darkColorScheme()) {
