@@ -7,6 +7,7 @@ OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que compa
 - Chat en español conectado al mismo servicio de IA de JARVIS 3.0.
 - Historial local de conversación, con opción de borrarlo desde la interfaz después de confirmar.
 - Reconocimiento de voz al pulsar **Hablar**; la frase reconocida se envía automáticamente y la respuesta se reproduce con Android Text-to-Speech.
+- Modo manos libres opcional en primer plano: se inicia desde la app, muestra una notificación persistente con opción para detenerlo y espera la palabra «Jarvis» mediante el reconocedor de voz de Android.
 - Apertura de aplicaciones instaladas compatibles: WhatsApp, YouTube, YouTube Music, Chrome, cámara, teléfono y ajustes.
 - Control de volumen multimedia.
 - Creación de alarmas mediante la aplicación Reloj de Android, con confirmación visible.
@@ -34,7 +35,7 @@ La clave privada del proveedor de IA permanece en el backend. El secreto de GitH
 
 Los recordatorios locales usan WorkManager y requieren permiso de notificaciones en Android 13 o posterior. Las alarmas y temporizadores se entregan a la aplicación Reloj instalada; OpenJarvis no mantiene un motor propio de alarmas. El clima, las noticias y las consultas web requieren internet y una aplicación/proveedor de búsqueda compatible.
 
-- La escucha por palabra de activación **«Jarvis»** permanente en segundo plano todavía no está implementada. El reconocimiento de voz se inicia al tocar **Hablar**.
+- El modo manos libres es experimental: depende del servicio de reconocimiento de voz disponible en Android, puede requerir internet y consume batería. No es un detector de palabra de activación de bajo consumo ni garantiza escucha continua si Android o el proveedor de voz interrumpen el reconocimiento. Debe iniciarse desde la app visible con permisos de micrófono y notificaciones.
 - El control de aplicaciones depende de que estén instaladas y de las restricciones de Android.
 - La memoria persistente entre las dos apps no se comparte automáticamente; solo se envía contexto reciente de la conversación actual.
 - Las llamadas, envío de mensajes y operaciones sensibles requieren flujos y confirmaciones explícitas; no se promete control irrestricto del teléfono.
