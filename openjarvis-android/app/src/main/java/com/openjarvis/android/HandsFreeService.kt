@@ -182,6 +182,10 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
 
     private fun runLocalCommand(command: String): String? {
         val q = command.lowercase(Locale.ROOT)
+        if (q in setOf("detener manos libres", "detener escucha", "apagar micrófono", "apagar microfono", "dejar de escuchar")) {
+            handler.post { stopSession() }
+            return "De acuerdo. Voy a detener el modo manos libres."
+        }
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
         if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
