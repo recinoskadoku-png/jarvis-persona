@@ -17,8 +17,16 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".WakeWordService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:name=".PhoneControlService"
+            android:label="Control del teléfono de OpenJarvis"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/phone_control_accessibility" />
+        </service>
     </application>
 </manifest>
