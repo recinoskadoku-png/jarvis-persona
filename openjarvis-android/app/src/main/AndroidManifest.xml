@@ -26,6 +26,10 @@
             </intent-filter>
         </activity>
         <service
+            android:name=".HandsFreeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
             android:name=".PhoneControlService"
             android:label="Control del teléfono de OpenJarvis"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
