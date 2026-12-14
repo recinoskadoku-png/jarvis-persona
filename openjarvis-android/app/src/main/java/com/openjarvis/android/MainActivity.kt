@@ -3,6 +3,8 @@ package com.openjarvis.android
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.provider.Settings
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -82,6 +84,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), label = { Text("Escribe tu mensaje") })
+                    OutlinedButton(
+                        onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Activar control del teléfono") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech(speechLauncher)
@@ -90,6 +96,13 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = {
                             val text = prompt.trim()
                             if (text.isNotEmpty() && !busy) {
+                                val localResult = executePhoneCommand(text)
+                                if (localResult != null) {
+                                    messages.add(ChatMessage("user", text))
+                                    messages.add(ChatMessage("assistant", localResult))
+                                    prompt = ""
+                                    tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-device-action")
+                                } else {
                                 messages.add(ChatMessage("user", text)); prompt = ""; busy = true
                                 status = "Consultando el cerebro de JARVIS 3.0…"
                                 val context = messages.dropLast(1).takeLast(6)
@@ -107,11 +120,70 @@ class MainActivity : ComponentActivity() {
                                     } else status = error ?: "No se pudo conectar con JARVIS 3.0."
                                 }
                             }
+                            }
                         }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Pensando…" else "Enviar") }
                     }
                 }
             }
         }
+    }
+
+    private fun executePhoneCommand(raw: String): String? {
+        val q = raw.lowercase(Locale.ROOT).trim()
+        val service = PhoneControlService.instance
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+
+        if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+            return "He subido el volumen."
+        }
+        if (q.contains("baja") && q.contains("volumen") || q == "bajar volumen") {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+            return "He bajado el volumen."
+        }
+        val app = when {
+            q.contains("whatsapp") -> "com.whatsapp"
+            q.contains("youtube music") -> "com.google.android.apps.youtube.music"
+            q.contains("youtube") -> "com.google.android.youtube"
+            q.contains("chrome") -> "com.android.chrome"
+            q.contains("cámara") || q.contains("camara") -> "com.android.camera"
+            q.contains("ajustes") || q.contains("configuración") -> "com.android.settings"
+            q.contains("teléfono") || q.contains("llamadas") -> "com.google.android.dialer"
+            else -> null
+        }
+        if (app != null && (q.startsWith("abre") || q.startsWith("abrir") || q.startsWith("abre la") || q.startsWith("abre el"))) {
+            val launch = packageManager.getLaunchIntentForPackage(app)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                return "Abriendo la aplicación solicitada."
+            }
+            return "No encuentro esa aplicación instalada en este teléfono."
+        }
+        val action = when {
+            q.contains("volver atrás") || q == "atrás" || q == "regresar" -> "back"
+            q == "inicio" || q.contains("ir al inicio") -> "home"
+            q.contains("aplicaciones recientes") || q.contains("ver recientes") -> "recents"
+            q.contains("notificaciones") || q.contains("abre notificaciones") -> "notifications"
+            q.contains("ajustes rápidos") || q.contains("panel rápido") -> "quick_settings"
+            else -> null
+        }
+        if (action != null) {
+            if (service == null) return "Para ejecutar esa acción, activa el servicio de accesibilidad de OpenJarvis en Ajustes > Accesibilidad."
+            return if (service.runAction(action)) "Acción ejecutada." else "Android no permitió ejecutar esa acción."
+        }
+        val direction = when {
+            q.contains("desliza hacia arriba") || q == "desliza arriba" -> "up"
+            q.contains("desliza hacia abajo") || q == "desliza abajo" -> "down"
+            q.contains("desliza a la izquierda") -> "left"
+            q.contains("desliza a la derecha") -> "right"
+            else -> null
+        }
+        if (direction != null) {
+            if (service == null) return "Activa primero el servicio de accesibilidad de OpenJarvis en Ajustes."
+            return if (service.swipe(direction)) "Gesto realizado." else "No pude realizar el gesto."
+        }
+        return null
     }
 
     private fun launchSpeech(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
