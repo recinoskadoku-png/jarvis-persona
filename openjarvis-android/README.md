@@ -5,6 +5,7 @@ OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que compa
 ## Funciones disponibles en esta versión
 
 - Chat en español conectado al mismo servicio de IA de JARVIS 3.0.
+- Historial local de conversación, con opción de borrarlo desde la interfaz después de confirmar.
 - Reconocimiento de voz al pulsar **Hablar**; la frase reconocida se envía automáticamente y la respuesta se reproduce con Android Text-to-Speech.
 - Apertura de aplicaciones instaladas compatibles: WhatsApp, YouTube, YouTube Music, Chrome, cámara, teléfono y ajustes.
 - Control de volumen multimedia.
