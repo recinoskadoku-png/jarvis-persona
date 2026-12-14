@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf("Conectando con el cerebro de JARVIS 3.0…") }
-        val messages = remember { mutableStateListOf<ChatMessage>() }
+        val messages = remember { mutableStateListOf<ChatMessage>().apply { addAll(loadMessages()) } }
 
         val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -70,24 +70,20 @@ class MainActivity : ComponentActivity() {
                 prompt = spoken
                 val localResult = executePhoneCommand(spoken)
                 if (localResult != null) {
-                    messages.add(ChatMessage("user", spoken))
-                    messages.add(ChatMessage("assistant", localResult))
+                    appendMessage(messages, "user", spoken)
+                    appendMessage(messages, "assistant", localResult)
                     prompt = ""
                     tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-action")
                 } else {
-                    messages.add(ChatMessage("user", spoken))
+                    appendMessage(messages, "user", spoken)
                     prompt = ""
                     busy = true
                     status = "Consultando el cerebro de JARVIS 3.0…"
-                    val context = messages.dropLast(1).takeLast(6).filter { it.role == "user" }.mapNotNull { user ->
-                        val index = messages.indexOf(user)
-                        val reply = messages.getOrNull(index + 1)
-                        if (reply?.role == "assistant") user.content to reply.content else null
-                    }
+                    val context = buildContext(messages.toList().dropLast(1))
                     sendMessage(spoken, context) { answer, error ->
                         busy = false
                         if (answer != null) {
-                            messages.add(ChatMessage("assistant", answer))
+                            appendMessage(messages, "assistant", answer)
                             status = "Conectado al cerebro de JARVIS 3.0."
                             tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-reply")
                         } else status = error ?: "No se pudo conectar con JARVIS 3.0."
@@ -142,23 +138,18 @@ class MainActivity : ComponentActivity() {
                             if (text.isNotEmpty() && !busy) {
                                 val localResult = executePhoneCommand(text)
                                 if (localResult != null) {
-                                    messages.add(ChatMessage("user", text))
-                                    messages.add(ChatMessage("assistant", localResult))
+                                    appendMessage(messages, "user", text)
+                                    appendMessage(messages, "assistant", localResult)
                                     prompt = ""
                                     tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-device-action")
                                 } else {
-                                messages.add(ChatMessage("user", text)); prompt = ""; busy = true
+                                appendMessage(messages, "user", text); prompt = ""; busy = true
                                 status = "Consultando el cerebro de JARVIS 3.0…"
-                                val context = messages.dropLast(1).takeLast(6)
-                                    .filter { it.role == "user" }.mapNotNull { user ->
-                                        val index = messages.indexOf(user)
-                                        val reply = messages.getOrNull(index + 1)
-                                        if (reply?.role == "assistant") user.content to reply.content else null
-                                    }
+                                val context = buildContext(messages.toList().dropLast(1))
                                 sendMessage(text, context) { answer, error ->
                                     busy = false
                                     if (answer != null) {
-                                        messages.add(ChatMessage("assistant", answer))
+                                        appendMessage(messages, "assistant", answer)
                                         status = "Conectado al cerebro de JARVIS 3.0."
                                         tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-reply")
                                     } else status = error ?: "No se pudo conectar con JARVIS 3.0."
@@ -170,6 +161,48 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun loadMessages(): List<ChatMessage> {
+        return runCatching {
+            val raw = getSharedPreferences("openjarvis_chat", MODE_PRIVATE)
+                .getString("history", "[]") ?: "[]"
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) ChatMessage(role, content) else null
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveMessages(messages: List<ChatMessage>) {
+        val array = JSONArray()
+        messages.takeLast(100).forEach { message ->
+            array.put(JSONObject().put("role", message.role).put("content", message.content))
+        }
+        getSharedPreferences("openjarvis_chat", MODE_PRIVATE).edit()
+            .putString("history", array.toString()).apply()
+    }
+
+    private fun appendMessage(messages: MutableList<ChatMessage>, role: String, content: String) {
+        messages.add(ChatMessage(role, content))
+        saveMessages(messages)
+    }
+
+    private fun buildContext(messages: List<ChatMessage>): List<Pair<String, String>> {
+        val turns = mutableListOf<Pair<String, String>>()
+        var pendingUser: String? = null
+        messages.forEach { message ->
+            if (message.role == "user") {
+                pendingUser = message.content
+            } else if (message.role == "assistant" && pendingUser != null) {
+                turns.add(pendingUser!! to message.content)
+                pendingUser = null
+            }
+        }
+        return turns.takeLast(6)
     }
 
     private fun executePhoneCommand(raw: String): String? {
