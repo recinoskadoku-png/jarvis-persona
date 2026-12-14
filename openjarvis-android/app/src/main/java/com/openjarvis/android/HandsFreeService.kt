@@ -47,10 +47,12 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var listening = false
     private var armed = false
+    private val conversationContext = mutableListOf<Pair<String, String>>()
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        loadConversationContext()
         tts = TextToSpeech(this, this)
     }
 
@@ -118,20 +120,64 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     private fun handleCommand(command: String) {
         val local = runLocalCommand(command)
         if (local != null) {
+            saveVoiceExchange(command, local)
             speak(local)
             return
         }
+        val context = conversationContext.takeLast(6).toList()
         executor.execute {
             try {
-                val answer = askBrain(command)
-                handler.post { speak(answer) }
+                val answer = askBrain(command, context)
+                handler.post {
+                    saveVoiceExchange(command, answer)
+                    speak(answer)
+                }
             } catch (e: Exception) {
                 val message = if (e is java.net.SocketTimeoutException) {
                     "La respuesta está tardando demasiado. Comprueba tu conexión."
                 } else e.message ?: "No pude conectar con el cerebro de JARVIS."
-                handler.post { speak(message) }
+                handler.post {
+                    saveVoiceExchange(command, message)
+                    speak(message)
+                }
             }
         }
+    }
+
+    private fun loadConversationContext() {
+        runCatching {
+            val raw = getSharedPreferences("openjarvis_chat", MODE_PRIVATE).getString("history", "[]") ?: "[]"
+            val array = JSONArray(raw)
+            var pendingUser: String? = null
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                when (item.optString("role")) {
+                    "user" -> pendingUser = item.optString("content")
+                    "assistant" -> {
+                        val answer = item.optString("content")
+                        val question = pendingUser
+                        if (!question.isNullOrBlank() && answer.isNotBlank()) {
+                            conversationContext.add(question to answer)
+                        }
+                        pendingUser = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveVoiceExchange(user: String, assistant: String) {
+        val preferences = getSharedPreferences("openjarvis_chat", MODE_PRIVATE)
+        val existing = runCatching { JSONArray(preferences.getString("history", "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        existing.put(JSONObject().put("role", "user").put("content", user))
+        existing.put(JSONObject().put("role", "assistant").put("content", assistant))
+        val trimmed = JSONArray()
+        val start = (existing.length() - 100).coerceAtLeast(0)
+        for (index in start until existing.length()) trimmed.put(existing.getJSONObject(index))
+        preferences.edit().putString("history", trimmed.toString()).apply()
+        conversationContext.add(user to assistant)
+        while (conversationContext.size > 6) conversationContext.removeAt(0)
     }
 
     private fun runLocalCommand(command: String): String? {
@@ -182,13 +228,17 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         return null
     }
 
-    private fun askBrain(message: String): String {
+    private fun askBrain(message: String, context: List<Pair<String, String>>): String {
         require(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
             "Falta configurar la clave publicable de Supabase en la compilación."
         }
         val payload = JSONObject()
             .put("message", message)
-            .put("context", JSONArray())
+            .put("context", JSONArray().apply {
+                context.takeLast(6).forEach { turn ->
+                    put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
+                }
+            })
         var token = getSession()
         for (attempt in 0..1) {
             val request = Request.Builder()
