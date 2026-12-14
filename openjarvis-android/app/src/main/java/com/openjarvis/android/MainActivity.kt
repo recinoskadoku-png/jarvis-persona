@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.provider.Settings
+import android.provider.CalendarContract
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -133,6 +134,56 @@ class MainActivity : ComponentActivity() {
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
 
+        // Acciones nativas: Android conserva la confirmación y el control del usuario.
+        if (q.contains("alarma") || q.contains("despiértame") || q.contains("despiertame")) {
+            val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la mañana|de la tarde|de la noche)?").find(q)
+            if (match != null) {
+                var hour = match.groupValues[1].toIntOrNull() ?: -1
+                val minute = match.groupValues[2].toIntOrNull() ?: 0
+                val meridiem = match.groupValues[3]
+                if ((meridiem.contains("pm") || meridiem.contains("tarde") || meridiem.contains("noche")) && hour in 1..11) hour += 12
+                if ((meridiem.contains("am") || meridiem.contains("mañana")) && hour == 12) hour = 0
+                if (hour in 0..23 && minute in 0..59) {
+                    val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                        .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "OpenJarvis")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    return launchSystemIntent(alarm, "Abriendo el reloj para confirmar la alarma.")
+                }
+            }
+            return "Dime la hora de la alarma, por ejemplo: pon una alarma a las 7:30 de la mañana."
+        }
+        if (q.contains("temporizador") || q.contains("timer")) {
+            val match = Regex("(\\d+)\\s*(segundos|segundo|minutos|minuto|horas|hora)").find(q)
+            if (match != null) {
+                val value = match.groupValues[1].toIntOrNull() ?: 0
+                val unit = match.groupValues[2]
+                val seconds = when { unit.startsWith("hora") -> value * 3600; unit.startsWith("minuto") -> value * 60; else -> value }
+                if (seconds in 1..86400) {
+                    val timer = Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "OpenJarvis")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    return launchSystemIntent(timer, "Abriendo el reloj para iniciar el temporizador.")
+                }
+            }
+            return "Dime cuánto debe durar, por ejemplo: temporizador de 5 minutos."
+        }
+        if (q.contains("calendario") || q.contains("agenda") || q.contains("mis eventos")) {
+            return launchSystemIntent(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI), "Abriendo tu calendario.")
+        }
+        if (q.contains("clima") || q.contains("tiempo") || q.contains("pronóstico") || q.contains("pronostico")) {
+            return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "clima actual en El Salvador"), "Buscando el clima más reciente.")
+        }
+        if (q.contains("noticias")) {
+            return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "noticias de hoy El Salvador"), "Buscando las noticias más recientes.")
+        }
+        if (q.startsWith("busca ") || q.startsWith("buscar ") || q.startsWith("qué es ") || q.startsWith("que es ")) {
+            val query = q.removePrefix("busca ").removePrefix("buscar ")
+            return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query), "Buscando en internet.")
+        }
+
         if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             return "He subido el volumen."
@@ -184,6 +235,16 @@ class MainActivity : ComponentActivity() {
             return if (service.swipe(direction)) "Gesto realizado." else "No pude realizar el gesto."
         }
         return null
+    }
+
+    private fun launchSystemIntent(intent: Intent, success: String): String {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            success
+        } catch (_: Exception) {
+            "No encontré una aplicación compatible para realizar esa acción."
+        }
     }
 
     private fun launchSpeech(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
