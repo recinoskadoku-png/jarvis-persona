@@ -1,36 +1,42 @@
 # OpenJarvis para Android
 
-OpenJarvis es una aplicación Android independiente dentro del repositorio `jarvis-persona`. Mantiene su propio paquete Android (`com.openjarvis.android`) y comparte el mismo servicio de inteligencia en la nube que JARVIS 3.0.
+OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que comparte el servicio de inteligencia en la nube de JARVIS 3.0 mediante Supabase Edge Function `jarvis-ai`.
 
-## Conexión con el cerebro de JARVIS 3.0
+## Funciones disponibles en esta versión
 
-La aplicación usa el mismo proyecto Supabase y la misma Edge Function `jarvis-ai` que JARVIS 3.0:
+- Chat en español conectado al mismo servicio de IA de JARVIS 3.0.
+- Reconocimiento de voz al pulsar **Hablar** y respuesta hablada mediante Android Text-to-Speech.
+- Apertura de aplicaciones instaladas compatibles: WhatsApp, YouTube, YouTube Music, Chrome, cámara, teléfono y ajustes.
+- Control de volumen multimedia.
+- Acciones de navegación y gestos mediante el servicio de Accesibilidad de Android, después de que el usuario lo active manualmente.
 
-- Proyecto: `https://gpcgaxjatyexfovpverj.supabase.co`
-- Chat: `POST /functions/v1/jarvis-ai`
-- Autenticación: sesión anónima de Supabase y clave publicable.
-- Contexto conversacional: se envían hasta seis turnos recientes.
-- Voz: reconocimiento de voz del teléfono y Android Text-to-Speech.
+## Permisos y seguridad
 
-No requiere desplegar un servidor OpenJarvis adicional ni configurar Gemini por separado. Las claves privadas del proveedor de IA permanecen en los secretos del backend de Supabase, no en la aplicación.
+Para controlar navegación y gestos, abre **Activar control del teléfono** y habilita OpenJarvis en Ajustes > Accesibilidad. Este permiso es potente: permite ejecutar acciones de navegación y gestos cuando tú lo ordenes. Actívalo solo si confías en la aplicación.
+Android exige autorización del usuario para micrófono, accesibilidad, notificaciones y otras capacidades. OpenJarvis no elude el bloqueo, las protecciones del sistema ni confirmaciones sensibles. Las llamadas y el envío de mensajes no se realizan silenciosamente.
 
-## Secreto de compilación
+## Cerebro compartido
 
-El workflow lee `SUPABASE_PUBLISHABLE_KEY` desde GitHub Actions Secrets. Debe existir con la misma clave publicable que utiliza JARVIS 3.0. No usar nunca una clave `service_role` ni una clave secreta de Supabase dentro del APK.
+- Proyecto Supabase: `https://gpcgaxjatyexfovpverj.supabase.co`
+- Función: `POST /functions/v1/jarvis-ai`
+- Autenticación: sesión anónima y clave publicable.
+- Contexto: hasta seis turnos recientes de la sesión.
 
-## Compilar APK
+La clave privada del proveedor de IA permanece en el backend. El secreto de GitHub Actions `SUPABASE_PUBLISHABLE_KEY` debe contener la clave publicable del proyecto; nunca uses una clave `service_role` dentro del APK.
 
-Desde esta carpeta, con JDK 17 y Gradle 8.9:
+## Límites de esta versión
+
+- La escucha por palabra de activación **«Jarvis»** permanente en segundo plano todavía no está implementada. El reconocimiento de voz se inicia al tocar **Hablar**.
+- El control de aplicaciones depende de que estén instaladas y de las restricciones de Android.
+- La memoria persistente entre las dos apps no se comparte automáticamente; solo se envía contexto reciente de la conversación actual.
+- Las llamadas, envío de mensajes y operaciones sensibles requieren flujos y confirmaciones explícitas; no se promete control irrestricto del teléfono.
+
+## Compilar
+
+Con JDK 17 y Gradle 8.9:
 
 ```bash
 gradle assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
-
-## Estado y límites
-
-- La app es independiente de JARVIS 3.0, pero ambos consultan el mismo servicio de IA.
-- La memoria conversacional que se envía desde OpenJarvis es el contexto reciente de la sesión. No se debe asumir que ambas aplicaciones comparten automáticamente el historial guardado.
-- El micrófono se activa al pulsar **Hablar**; todavía no incluye escucha permanente con palabra de activación.
-- La compilación debe completarse correctamente en GitHub Actions antes de instalar esta actualización.
