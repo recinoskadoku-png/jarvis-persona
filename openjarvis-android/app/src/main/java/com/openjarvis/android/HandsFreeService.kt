@@ -15,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -232,14 +233,20 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             listenAgain(1200)
             return
         }
+        handler.removeCallbacks(listenRunnable)
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-handsfree")
-        handler.postDelayed({ if (!listening) listenAgain(900) }, (message.length * 65L).coerceIn(1200L, 9000L))
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = tts?.setLanguage(Locale("es", "SV")) != TextToSpeech.LANG_MISSING_DATA
             tts?.setSpeechRate(0.95f)
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) { handler.post { listenAgain(500) } }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { handler.post { listenAgain(1000) } }
+            })
         }
     }
 
