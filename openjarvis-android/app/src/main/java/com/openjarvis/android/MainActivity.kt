@@ -107,6 +107,23 @@ class MainActivity : ComponentActivity() {
                 else "Activa las notificaciones de OpenJarvis en los ajustes del teléfono para recibir recordatorios."
         }
 
+        val handsFreeMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    startHandsFreeSession()
+                    status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+                }
+            } else status = "Debes permitir el micrófono para iniciar el modo manos libres."
+        }
+        val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startHandsFreeSession()
+                status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+            } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
+        }
+
         MaterialTheme(colorScheme = darkColorScheme()) {
             Scaffold { padding ->
                 Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
@@ -154,6 +171,28 @@ class MainActivity : ComponentActivity() {
                         onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Activar control del teléfono") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        startHandsFreeSession()
+                                        status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+                                    }
+                                } else handsFreeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Iniciar manos libres") }
+                        OutlinedButton(
+                            onClick = {
+                                stopService(Intent(this@MainActivity, HandsFreeService::class.java))
+                                status = "Modo manos libres detenido."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Detener") }
+                    }
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Permitir notificaciones y recordatorios")
@@ -191,6 +230,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun startHandsFreeSession() {
+        try {
+            val intent = Intent(this, HandsFreeService::class.java)
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Exception) {
+            // Android may reject microphone foreground-service starts when the app is not visible.
         }
     }
 
