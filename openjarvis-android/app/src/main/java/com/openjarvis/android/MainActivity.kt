@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf("Conectando con el cerebro de JARVIS 3.0…") }
+        var showClearHistoryDialog by remember { mutableStateOf(false) }
         val messages = remember { mutableStateListOf<ChatMessage>().apply { addAll(loadMessages()) } }
 
         val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -113,6 +114,30 @@ class MainActivity : ComponentActivity() {
                     Text("Conectado al cerebro de JARVIS 3.0", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     Text(status, style = MaterialTheme.typography.bodySmall)
+                    if (messages.isNotEmpty()) {
+                        TextButton(
+                            onClick = { showClearHistoryDialog = true },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.End)
+                        ) { Text("Borrar conversación") }
+                    }
+                    if (showClearHistoryDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showClearHistoryDialog = false },
+                            title = { Text("Borrar conversación") },
+                            text = { Text("Se eliminará el historial guardado en este teléfono. Esta acción no se puede deshacer.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    messages.clear()
+                                    getSharedPreferences("openjarvis_chat", MODE_PRIVATE).edit().remove("history").apply()
+                                    showClearHistoryDialog = false
+                                    status = "Conversación borrada."
+                                }) { Text("Borrar") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(messages) { message ->
