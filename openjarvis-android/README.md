@@ -11,6 +11,7 @@ OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que compa
 - Creación de alarmas mediante la aplicación Reloj de Android, con confirmación visible.
 - Temporizadores mediante la aplicación Reloj de Android.
 - Apertura del calendario del dispositivo.
+- Recordatorios programados en lenguaje natural, con notificaciones locales (por ejemplo: «recuérdame tomar agua en 20 minutos»).
 - Búsquedas web de clima, noticias y consultas generales mediante el proveedor de búsqueda disponible en Android.
 - Acciones de navegación y gestos mediante el servicio de Accesibilidad de Android, después de que el usuario lo active manualmente.
 
@@ -30,7 +31,7 @@ La clave privada del proveedor de IA permanece en el backend. El secreto de GitH
 
 ## Límites de esta versión
 
-Las alarmas y temporizadores se entregan a la aplicación Reloj instalada; OpenJarvis no mantiene un motor propio de alarmas. El clima, las noticias y las consultas web requieren internet y una aplicación/proveedor de búsqueda compatible.
+Los recordatorios locales usan WorkManager y requieren permiso de notificaciones en Android 13 o posterior. Las alarmas y temporizadores se entregan a la aplicación Reloj instalada; OpenJarvis no mantiene un motor propio de alarmas. El clima, las noticias y las consultas web requieren internet y una aplicación/proveedor de búsqueda compatible.
 
 - La escucha por palabra de activación **«Jarvis»** permanente en segundo plano todavía no está implementada. El reconocimiento de voz se inicia al tocar **Hablar**.
 - El control de aplicaciones depende de que estén instaladas y de las restricciones de Android.
