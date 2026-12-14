@@ -33,6 +33,7 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.net.SocketTimeoutException
 import java.util.UUID
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
@@ -41,7 +42,12 @@ import androidx.work.WorkManager
 private data class ChatMessage(val role: String, val content: String)
 
 class MainActivity : ComponentActivity() {
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(100, TimeUnit.SECONDS)
+        .build()
     private val executor = Executors.newSingleThreadExecutor()
     private var tts: TextToSpeech? = null
     @Volatile private var cachedToken: String? = null
@@ -373,7 +379,6 @@ class MainActivity : ComponentActivity() {
                 require(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
                     "Falta la clave publicable de Supabase en la compilación. Configura el secreto SUPABASE_PUBLISHABLE_KEY en GitHub."
                 }
-                val token = anonymousSession()
                 val payload = JSONObject()
                     .put("message", message)
                     .put("context", JSONArray().apply {
@@ -381,26 +386,42 @@ class MainActivity : ComponentActivity() {
                             put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
                         }
                     })
-                val request = Request.Builder()
-                    .url("${BuildConfig.SUPABASE_URL}/functions/v1/jarvis-ai")
-                    .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    .header("Authorization", "Bearer $token")
-                    .header("Content-Type", "application/json")
-                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-                http.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    val json = runCatching { JSONObject(body) }.getOrNull()
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
-                            ?: "Error HTTP ${response.code} al consultar JARVIS 3.0.")
+                var token = anonymousSession()
+                var attempt = 0
+                while (true) {
+                    val request = Request.Builder()
+                        .url("${BuildConfig.SUPABASE_URL}/functions/v1/jarvis-ai")
+                        .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                        .header("Authorization", "Bearer $token")
+                        .header("Content-Type", "application/json")
+                        .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    var retryWithNewSession = false
+                    http.newCall(request).execute().use { response ->
+                        val body = response.body?.string().orEmpty()
+                        val json = runCatching { JSONObject(body) }.getOrNull()
+                        if (response.code == 401 && attempt == 0) {
+                            cachedToken = null
+                            token = anonymousSession()
+                            attempt++
+                            retryWithNewSession = true
+                        } else {
+                            if (!response.isSuccessful) {
+                                throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
+                                    ?: "Error HTTP ${response.code} al consultar JARVIS 3.0.")
+                            }
+                            val answer = json?.optString("reply").orEmpty()
+                            if (answer.isBlank()) throw IllegalStateException("El cerebro de JARVIS 3.0 devolvió una respuesta vacía.")
+                            runOnUiThread { done(answer, null) }
+                        }
                     }
-                    val answer = json?.optString("reply").orEmpty()
-                    if (answer.isBlank()) throw IllegalStateException("El cerebro de JARVIS 3.0 devolvió una respuesta vacía.")
-                    runOnUiThread { done(answer, null) }
+                    if (!retryWithNewSession) return@execute
                 }
             } catch (e: Exception) {
-                runOnUiThread { done(null, e.message ?: "Error de conexión.") }
+                val messageForUser = if (e is SocketTimeoutException) {
+                    "La respuesta de JARVIS está tardando demasiado. Comprueba tu conexión e inténtalo de nuevo."
+                } else e.message ?: "Error de conexión."
+                runOnUiThread { done(null, messageForUser) }
             }
         }
     }
