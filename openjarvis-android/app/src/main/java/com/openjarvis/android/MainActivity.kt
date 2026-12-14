@@ -109,8 +109,7 @@ class MainActivity : ComponentActivity() {
 
         val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                startHandsFreeSession()
-                status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+                status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
             } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
         }
         val handsFreeMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -118,8 +117,7 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    startHandsFreeSession()
-                    status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+                    status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
                 }
             } else status = "Debes permitir el micrófono para iniciar el modo manos libres."
         }
@@ -171,6 +169,7 @@ class MainActivity : ComponentActivity() {
                         onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Activar control del teléfono") }
+                    Text("El modo manos libres mantiene el micrófono activo mientras esté encendido. Requiere permisos, puede usar internet y consume batería.", style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
@@ -178,8 +177,7 @@ class MainActivity : ComponentActivity() {
                                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                                         handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        startHandsFreeSession()
-                                        status = "Modo manos libres activado. Di «Jarvis» para comenzar."
+                                        status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
                                     }
                                 } else handsFreeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
@@ -233,12 +231,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startHandsFreeSession() {
-        try {
+    private fun startHandsFreeSession(): Boolean {
+        return try {
             val intent = Intent(this, HandsFreeService::class.java)
             ContextCompat.startForegroundService(this, intent)
+            true
         } catch (_: Exception) {
-            // Android may reject microphone foreground-service starts when the app is not visible.
+            false
         }
     }
 
