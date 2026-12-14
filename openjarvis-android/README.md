@@ -8,6 +8,7 @@ OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que compa
 - Historial local de conversación, con opción de borrarlo desde la interfaz después de confirmar.
 - Reconocimiento de voz al pulsar **Hablar**; la frase reconocida se envía automáticamente y la respuesta se reproduce con Android Text-to-Speech.
 - Modo manos libres opcional en primer plano: se inicia desde la app, muestra una notificación persistente con opción para detenerlo y espera la palabra «Jarvis» mediante el reconocedor de voz de Android.
+- Durante la sesión manos libres, conserva el contexto reciente y el historial de voz en el mismo almacenamiento local del chat; se puede detener desde la notificación o diciendo «detener manos libres».
 - Apertura de aplicaciones instaladas compatibles: WhatsApp, YouTube, YouTube Music, Chrome, cámara, teléfono y ajustes.
 - Control de volumen multimedia.
 - Creación de alarmas mediante la aplicación Reloj de Android, con confirmación visible.
