@@ -12,6 +12,17 @@ class PhoneControlService : AccessibilityService() {
 
     override fun onServiceConnected() { instance = this }
 
+    fun launchApp(packageName: String): Boolean {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(launchIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun runAction(action: String): Boolean = when (action) {
         "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
         "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
