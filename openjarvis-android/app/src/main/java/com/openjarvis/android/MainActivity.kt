@@ -19,8 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,16 +34,7 @@ class MainActivity : ComponentActivity() {
     private val http = OkHttpClient()
     private val executor = Executors.newSingleThreadExecutor()
     private var tts: TextToSpeech? = null
-
-    private val prefs by lazy {
-        val masterKey = MasterKey.Builder(this)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            this, "openjarvis_secure", masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
+    @Volatile private var cachedToken: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,12 +49,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun OpenJarvisScreen() {
-        var server by remember { mutableStateOf(prefs.getString("server", "") ?: "") }
-        var apiKey by remember { mutableStateOf(prefs.getString("api_key", "") ?: "") }
-        var model by remember { mutableStateOf(prefs.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash") }
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        var status by remember { mutableStateOf("Configura la dirección HTTPS de tu servidor OpenJarvis.") }
+        var status by remember { mutableStateOf("Conectando con el cerebro de JARVIS 3.0…") }
         val messages = remember { mutableStateListOf<ChatMessage>() }
 
         val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -81,16 +67,7 @@ class MainActivity : ComponentActivity() {
             Scaffold { padding ->
                 Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                     Text("OPENJARVIS", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Asistente inteligente conectado a internet", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("URL HTTPS del servidor") }, placeholder = { Text("https://tu-servidor.com") }, singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), label = { Text("Clave API") }, singleLine = true)
-                    OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Modelo") }, singleLine = true)
-                    Button(onClick = {
-                        prefs.edit().putString("server", server.trim().trimEnd('/'))
-                            .putString("api_key", apiKey).putString("model", model.trim()).apply()
-                        status = "Configuración guardada de forma cifrada en este teléfono."
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Guardar configuración") }
+                    Text("Conectado al cerebro de JARVIS 3.0", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     Text(status, style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -114,17 +91,23 @@ class MainActivity : ComponentActivity() {
                             val text = prompt.trim()
                             if (text.isNotEmpty() && !busy) {
                                 messages.add(ChatMessage("user", text)); prompt = ""; busy = true
-                                status = "OpenJarvis está respondiendo…"
-                                sendMessage(server, apiKey, model, messages.toList()) { answer, error ->
+                                status = "Consultando el cerebro de JARVIS 3.0…"
+                                val context = messages.dropLast(1).takeLast(6)
+                                    .filter { it.role == "user" }.mapNotNull { user ->
+                                        val index = messages.indexOf(user)
+                                        val reply = messages.getOrNull(index + 1)
+                                        if (reply?.role == "assistant") user.content to reply.content else null
+                                    }
+                                sendMessage(text, context) { answer, error ->
                                     busy = false
                                     if (answer != null) {
                                         messages.add(ChatMessage("assistant", answer))
-                                        status = "Conectado."
+                                        status = "Conectado al cerebro de JARVIS 3.0."
                                         tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-reply")
-                                    } else status = error ?: "No se pudo conectar."
+                                    } else status = error ?: "No se pudo conectar con JARVIS 3.0."
                                 }
                             }
-                        }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Enviando…" else "Enviar") }
+                        }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Pensando…" else "Enviar") }
                     }
                 }
             }
@@ -140,24 +123,54 @@ class MainActivity : ComponentActivity() {
         try { launcher.launch(intent) } catch (_: Exception) { }
     }
 
-    private fun sendMessage(server: String, key: String, model: String, history: List<ChatMessage>, done: (String?, String?) -> Unit) {
+    private fun anonymousSession(): String {
+        cachedToken?.let { return it }
+        val request = Request.Builder()
+            .url("${BuildConfig.SUPABASE_URL}/auth/v1/signup")
+            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            .header("Content-Type", "application/json")
+            .post(JSONObject().put("data", JSONObject()).toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("No se pudo iniciar sesión en Supabase (HTTP ${response.code}).")
+            val token = JSONObject(body).optString("access_token")
+            if (token.isBlank()) throw IllegalStateException("Supabase no devolvió una sesión anónima.")
+            cachedToken = token
+            return token
+        }
+    }
+
+    private fun sendMessage(message: String, context: List<Pair<String, String>>, done: (String?, String?) -> Unit) {
         executor.execute {
             try {
-                val base = server.trim().trimEnd('/')
-                require(base.startsWith("https://")) { "La URL debe comenzar con https://." }
-                require(key.isNotBlank()) { "Introduce la clave API de tu servidor." }
-                val payload = JSONObject().put("model", model).put("messages", JSONArray().also { array ->
-                    history.forEach { array.put(JSONObject().put("role", it.role).put("content", it.content)) }
-                }).put("temperature", 0.7)
-                val request = Request.Builder().url("$base/v1/chat/completions")
-                    .header("Authorization", "Bearer $key")
+                require(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
+                    "Falta la clave publicable de Supabase en la compilación. Configura el secreto SUPABASE_PUBLISHABLE_KEY en GitHub."
+                }
+                val token = anonymousSession()
+                val payload = JSONObject()
+                    .put("message", message)
+                    .put("context", JSONArray().apply {
+                        context.takeLast(6).forEach { turn ->
+                            put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
+                        }
+                    })
+                val request = Request.Builder()
+                    .url("${BuildConfig.SUPABASE_URL}/functions/v1/jarvis-ai")
+                    .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer $token")
                     .header("Content-Type", "application/json")
-                    .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
                 http.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) throw IllegalStateException("Error HTTP ${response.code}: ${body.take(240)}")
-                    val answer = JSONObject(body).getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content")
+                    val json = runCatching { JSONObject(body) }.getOrNull()
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Error HTTP ${response.code} al consultar JARVIS 3.0.")
+                    }
+                    val answer = json?.optString("reply").orEmpty()
+                    if (answer.isBlank()) throw IllegalStateException("El cerebro de JARVIS 3.0 devolvió una respuesta vacía.")
                     runOnUiThread { done(answer, null) }
                 }
             } catch (e: Exception) {
