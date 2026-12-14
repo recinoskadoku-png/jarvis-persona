@@ -159,8 +159,12 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             val launch = packageManager.getLaunchIntentForPackage(packageName)
                 ?: return "No encuentro esa aplicación instalada."
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launch)
-            return "Abriendo la aplicación."
+            return try {
+                startActivity(launch)
+                "Abriendo la aplicación."
+            } catch (_: Exception) {
+                "Android no permitió abrir esa aplicación desde el modo manos libres."
+            }
         }
         val service = PhoneControlService.instance
         val action = when {
@@ -182,28 +186,35 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         require(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()) {
             "Falta configurar la clave publicable de Supabase en la compilación."
         }
-        val token = getSession()
         val payload = JSONObject()
             .put("message", message)
             .put("context", JSONArray())
-        val request = Request.Builder()
-            .url("https://gpcgaxjatyexfovpverj.supabase.co/functions/v1/jarvis-ai")
-            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            .header("Authorization", "Bearer $token")
-            .header("Content-Type", "application/json")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            val json = runCatching { JSONObject(body) }.getOrNull()
-            if (!response.isSuccessful) {
-                if (response.code == 401) cachedToken = null
-                throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
-                    ?: "Error HTTP ${response.code} al consultar JARVIS.")
+        var token = getSession()
+        for (attempt in 0..1) {
+            val request = Request.Builder()
+                .url("https://gpcgaxjatyexfovpverj.supabase.co/functions/v1/jarvis-ai")
+                .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            http.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(body) }.getOrNull()
+                if (response.code == 401 && attempt == 0) {
+                    cachedToken = null
+                    token = getSession()
+                } else {
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Error HTTP ${response.code} al consultar JARVIS.")
+                    }
+                    return json?.optString("reply")?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("El cerebro devolvió una respuesta vacía.")
+                }
             }
-            return json?.optString("reply")?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("El cerebro devolvió una respuesta vacía.")
         }
+        throw IllegalStateException("No se pudo renovar la sesión de OpenJarvis.")
     }
 
     private fun getSession(): String {
@@ -239,7 +250,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            ttsReady = tts?.setLanguage(Locale("es", "SV")) != TextToSpeech.LANG_MISSING_DATA
+            ttsReady = (tts?.setLanguage(Locale("es", "SV")) ?: TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
             tts?.setSpeechRate(0.95f)
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
