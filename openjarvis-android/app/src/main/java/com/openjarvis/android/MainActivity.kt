@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.provider.Settings
 import android.provider.CalendarContract
+import android.provider.AlarmClock
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -180,7 +181,7 @@ class MainActivity : ComponentActivity() {
             return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "noticias de hoy El Salvador"), "Buscando las noticias más recientes.")
         }
         if (q.startsWith("busca ") || q.startsWith("buscar ") || q.startsWith("qué es ") || q.startsWith("que es ")) {
-            val query = q.removePrefix("busca ").removePrefix("buscar ")
+            val query = q.removePrefix("busca ").removePrefix("buscar ").removePrefix("qué es ").removePrefix("que es ")
             return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query), "Buscando en internet.")
         }
 
