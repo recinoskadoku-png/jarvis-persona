@@ -87,8 +87,15 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         override fun onEndOfSpeech() { listening = false }
         override fun onError(error: Int) {
             listening = false
-            // SpeechRecognizer sessions are one-shot; recreate the listening cycle.
-            listenAgain(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200 else 700)
+            // Algunos proveedores dejan el reconocedor ocupado tras un error.
+            // Recrearlo evita que el ciclo de escucha quede bloqueado.
+            val delay = when (error) {
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1600L
+                SpeechRecognizer.ERROR_CLIENT -> 1200L
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 2200L
+                else -> 900L
+            }
+            restartRecognizer(delay)
         }
         override fun onResults(results: android.os.Bundle?) {
             listening = false
@@ -198,16 +205,20 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             return "He bajado el volumen."
         }
         val packageName = when {
+            q.contains("youtube music") || q.contains("música de youtube") -> "com.google.android.apps.youtube.music"
             q.contains("whatsapp") -> "com.whatsapp"
-            q.contains("youtube music") -> "com.google.android.apps.youtube.music"
             q.contains("youtube") -> "com.google.android.youtube"
             q.contains("chrome") -> "com.android.chrome"
             q.contains("cámara") || q.contains("camara") -> "com.android.camera"
-            q.contains("ajustes") -> "com.android.settings"
+            q.contains("ajustes") || q.contains("configuración") -> "com.android.settings"
             q.contains("teléfono") || q.contains("llamadas") -> "com.google.android.dialer"
             else -> null
         }
-        if (packageName != null && (q.startsWith("abre") || q.startsWith("abrir"))) {
+        val openVerb = Regex("^(por favor )?(abre|abrir|inicia|iniciar|lanza|ejecuta)\\b").containsMatchIn(q)
+        if (packageName != null && openVerb) {
+            val accessibility = PhoneControlService.instance
+            if (accessibility?.launchApp(packageName) == true) return "Abriendo la aplicación."
+            // Segundo intento desde el servicio visible de manos libres.
             val launch = packageManager.getLaunchIntentForPackage(packageName)
                 ?: return "No encuentro esa aplicación instalada."
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -215,7 +226,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
                 startActivity(launch)
                 "Abriendo la aplicación."
             } catch (_: Exception) {
-                "Android no permitió abrir esa aplicación desde el modo manos libres."
+                "Android bloqueó la apertura desde segundo plano. Activa «Control del teléfono» en OpenJarvis y vuelve a intentarlo."
             }
         }
         val service = PhoneControlService.instance
@@ -330,12 +341,40 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun listenAgain(delay: Long) {
+        if (isStopped || stopAfterSpeech) return
         handler.removeCallbacks(listenRunnable)
         handler.postDelayed(listenRunnable, delay)
     }
 
+    private fun restartRecognizer(delay: Long) {
+        if (isStopped || stopAfterSpeech) return
+        handler.removeCallbacks(listenRunnable)
+        try {
+            recognizer?.cancel()
+            recognizer?.destroy()
+        } catch (_: Exception) { }
+        recognizer = try {
+            SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(recognitionListener)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        handler.postDelayed({
+            if (recognizer == null && !isStopped) {
+                restartRecognizer(2500)
+            } else {
+                listenRunnable.run()
+            }
+        }, delay)
+    }
+
     private val listenRunnable = Runnable {
         if (listening || isStopped) return@Runnable
+        if (recognizer == null) {
+            restartRecognizer(1000)
+            return@Runnable
+        }
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -344,7 +383,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             }
             recognizer?.startListening(intent)
         } catch (_: Exception) {
-            listenAgain(1500)
+            restartRecognizer(1800)
         }
     }
 
