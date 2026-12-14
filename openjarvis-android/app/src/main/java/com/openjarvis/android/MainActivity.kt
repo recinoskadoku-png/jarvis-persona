@@ -66,7 +66,34 @@ class MainActivity : ComponentActivity() {
 
         val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) prompt = spoken
+            if (!spoken.isNullOrBlank() && !busy) {
+                prompt = spoken
+                val localResult = executePhoneCommand(spoken)
+                if (localResult != null) {
+                    messages.add(ChatMessage("user", spoken))
+                    messages.add(ChatMessage("assistant", localResult))
+                    prompt = ""
+                    tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-action")
+                } else {
+                    messages.add(ChatMessage("user", spoken))
+                    prompt = ""
+                    busy = true
+                    status = "Consultando el cerebro de JARVIS 3.0…"
+                    val context = messages.dropLast(1).takeLast(6).filter { it.role == "user" }.mapNotNull { user ->
+                        val index = messages.indexOf(user)
+                        val reply = messages.getOrNull(index + 1)
+                        if (reply?.role == "assistant") user.content to reply.content else null
+                    }
+                    sendMessage(spoken, context) { answer, error ->
+                        busy = false
+                        if (answer != null) {
+                            messages.add(ChatMessage("assistant", answer))
+                            status = "Conectado al cerebro de JARVIS 3.0."
+                            tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-reply")
+                        } else status = error ?: "No se pudo conectar con JARVIS 3.0."
+                    }
+                }
+            }
         }
         val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) launchSpeech(speechLauncher)
