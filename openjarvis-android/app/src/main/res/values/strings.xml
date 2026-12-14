@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">OpenJarvis</string>
+    <string name="accessibility_service_description">Permite a OpenJarvis ejecutar gestos y acciones de navegación cuando tú lo ordenes.</string>
+</resources>
