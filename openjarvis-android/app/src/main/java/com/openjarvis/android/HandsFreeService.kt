@@ -254,7 +254,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
                         .putExtra(AlarmClock.EXTRA_HOUR, hour)
                         .putExtra(AlarmClock.EXTRA_MINUTES, minute)
                         .putExtra(AlarmClock.EXTRA_MESSAGE, "OpenJarvis")
-                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         startActivity(alarm)
