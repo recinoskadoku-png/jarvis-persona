@@ -11,7 +11,7 @@ OpenJarvis es una aplicación independiente (`com.openjarvis.android`) que compa
 - Durante la sesión manos libres, conserva el contexto reciente y el historial de voz en el mismo almacenamiento local del chat; se puede detener desde la notificación o diciendo «detener manos libres».
 - Apertura por voz de aplicaciones instaladas compatibles: WhatsApp, YouTube, YouTube Music, Chrome, cámara, teléfono y ajustes. Desde segundo plano, Android puede exigir el servicio de Accesibilidad y puede bloquear algunos lanzamientos.
 - Control de volumen multimedia.
-- Creación de alarmas mediante la aplicación Reloj de Android, con confirmación visible.
+- Creación directa de alarmas mediante la aplicación Reloj de Android, sin abrir su pantalla de confirmación (si el reloj del fabricante admite esta opción).
 - Temporizadores mediante la aplicación Reloj de Android.
 - Apertura del calendario del dispositivo.
 - Recordatorios programados en lenguaje natural, con notificaciones locales (por ejemplo: «recuérdame tomar agua en 20 minutos»).
