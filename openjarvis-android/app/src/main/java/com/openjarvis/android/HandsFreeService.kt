@@ -48,6 +48,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     private var stopAfterSpeech = false
     private var pendingSpeech: String? = null
     private var listening = false
+    @Volatile private var speaking = false
     private var armed = false
     private val conversationContext = mutableListOf<Pair<String, String>>()
 
@@ -80,28 +81,34 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     }
 
     private val recognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true }
+        override fun onReadyForSpeech(params: android.os.Bundle?) {
+            if (!speaking && !isStopped) listening = true
+        }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() { listening = false }
         override fun onError(error: Int) {
             listening = false
-            // Algunos proveedores dejan el reconocedor ocupado tras un error.
-            // Recrearlo evita que el ciclo de escucha quede bloqueado.
-            val delay = when (error) {
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1600L
-                SpeechRecognizer.ERROR_CLIENT -> 1200L
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 2200L
-                else -> 900L
+            if (isStopped || stopAfterSpeech || speaking) return
+            // NoMatch y silencio son resultados normales al escuchar en modo manos libres.
+            // Reutilizar el reconocedor evita destruir y volver a abrir el micrófono a cada rato.
+            when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH,
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenAgain(300)
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> restartRecognizer(1400)
+                SpeechRecognizer.ERROR_CLIENT -> restartRecognizer(900)
+                SpeechRecognizer.ERROR_NETWORK,
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> listenAgain(2200)
+                else -> listenAgain(700)
             }
-            restartRecognizer(delay)
         }
         override fun onResults(results: android.os.Bundle?) {
             listening = false
+            if (isStopped || speaking || stopAfterSpeech) return
             val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull().orEmpty().trim()
-            if (phrase.isNotBlank()) processPhrase(phrase) else listenAgain(500)
+            if (phrase.isNotBlank()) processPhrase(phrase) else listenAgain(300)
         }
         override fun onPartialResults(partialResults: android.os.Bundle?) {}
         override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -320,15 +327,23 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String) {
         if (message.isBlank()) {
-            listenAgain(400)
+            listenAgain(300)
             return
         }
         if (!ttsReady || tts == null) {
             pendingSpeech = message
             return
         }
+        // Pausa la captura mientras habla para evitar que el reconocedor escuche su propia voz.
+        speaking = true
+        listening = false
         handler.removeCallbacks(listenRunnable)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-handsfree")
+        try { recognizer?.cancel() } catch (_: Exception) { }
+        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-handsfree")
+        if (result == TextToSpeech.ERROR) {
+            speaking = false
+            listenAgain(900)
+        }
     }
 
     override fun onInit(status: Int) {
@@ -336,16 +351,20 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             ttsReady = (tts?.setLanguage(Locale("es", "SV")) ?: TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
             tts?.setSpeechRate(0.95f)
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+                override fun onStart(utteranceId: String?) {
+                    speaking = true
+                }
                 override fun onDone(utteranceId: String?) {
                     handler.post {
-                        if (stopAfterSpeech) stopSession() else listenAgain(500)
+                        speaking = false
+                        if (stopAfterSpeech) stopSession() else listenAgain(250)
                     }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     handler.post {
-                        if (stopAfterSpeech) stopSession() else listenAgain(1000)
+                        speaking = false
+                        if (stopAfterSpeech) stopSession() else listenAgain(800)
                     }
                 }
             })
@@ -357,13 +376,13 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun listenAgain(delay: Long) {
-        if (isStopped || stopAfterSpeech) return
+        if (isStopped || stopAfterSpeech || speaking) return
         handler.removeCallbacks(listenRunnable)
         handler.postDelayed(listenRunnable, delay)
     }
 
     private fun restartRecognizer(delay: Long) {
-        if (isStopped || stopAfterSpeech) return
+        if (isStopped || stopAfterSpeech || speaking) return
         handler.removeCallbacks(listenRunnable)
         try {
             recognizer?.cancel()
@@ -386,7 +405,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
     }
 
     private val listenRunnable = Runnable {
-        if (listening || isStopped) return@Runnable
+        if (listening || isStopped || stopAfterSpeech || speaking) return@Runnable
         if (recognizer == null) {
             restartRecognizer(1000)
             return@Runnable
