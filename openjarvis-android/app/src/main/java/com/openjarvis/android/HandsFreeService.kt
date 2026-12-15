@@ -66,6 +66,12 @@ class HandsFreeService : Service() {
     @Volatile private var speaking = false
     @Volatile private var processingCommand = false
     private var armed = false
+    private val disarmAfterSilence = Runnable {
+        if (!processingCommand && !speaking && !isStopped) {
+            armed = false
+            updateNotification("Di «Jarvis» para comenzar.")
+        }
+    }
     private val conversationContext = mutableListOf<Pair<String, String>>()
 
     override fun onCreate() {
@@ -250,6 +256,7 @@ class HandsFreeService : Service() {
             return
         }
 
+        handler.removeCallbacks(disarmAfterSilence)
         android.util.Log.d("OpenJarvisASR", "Comando reconocido: $normalized")
         handleCommand(normalized)
     }
@@ -596,8 +603,14 @@ class HandsFreeService : Service() {
                 handler.post {
                     speaking = false
                     processingCommand = false
-                    if (stopAfterSpeech) stopSession()
-                    else if (audioRunning) updateNotification("Micrófono conectado. Di «Jarvis» para continuar.")
+                    if (stopAfterSpeech) {
+                        handler.removeCallbacks(disarmAfterSilence)
+                        stopSession()
+                    } else if (audioRunning) {
+                        updateNotification("Micrófono conectado. Puedes seguir hablando sin repetir «Jarvis».")
+                        handler.removeCallbacks(disarmAfterSilence)
+                        handler.postDelayed(disarmAfterSilence, 45_000L)
+                    }
                 }
             },
             onError = { detail ->
@@ -607,6 +620,10 @@ class HandsFreeService : Service() {
                     processingCommand = false
                     updateNotification("No se pudo reproducir la voz local: $detail")
                     if (stopAfterSpeech) stopSession()
+                    else {
+                        handler.removeCallbacks(disarmAfterSilence)
+                        handler.postDelayed(disarmAfterSilence, 45_000L)
+                    }
                 }
             }
         )
