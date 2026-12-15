@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.view.KeyEvent
 import android.provider.Settings
 import android.provider.CalendarContract
 import android.provider.AlarmClock
@@ -459,6 +460,28 @@ class MainActivity : ComponentActivity() {
             return launchSystemIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", query), "Buscando en internet.")
         }
 
+        val mediaKey = when {
+            q.contains("siguiente canción") || q.contains("siguiente pista") || q == "siguiente" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            q.contains("canción anterior") || q.contains("pista anterior") || q == "anterior" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            q.contains("pausa la música") || q == "pausa" || q == "pausar música" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            q.contains("reanuda la música") || q == "reanudar música" || q == "continúa la música" || q == "continuar música" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            q == "reproducir" || q == "reproduce música" || q == "reanuda" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            else -> null
+        }
+        if (mediaKey != null) {
+            return try {
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, mediaKey))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, mediaKey))
+                when (mediaKey) {
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> "He solicitado la siguiente canción."
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "He solicitado la canción anterior."
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> "He enviado la orden de pausa."
+                    else -> "He enviado la orden de reproducción."
+                }
+            } catch (_: Exception) {
+                "No pude controlar la reproducción multimedia del teléfono."
+            }
+        }
         if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             return "He subido el volumen."
