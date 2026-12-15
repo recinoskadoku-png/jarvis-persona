@@ -10,8 +10,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Uses Android's installed speech engine, as Jarvis 3.0 does.
- * This avoids loading a separate Piper model and routes audio through the phone's
- * normal TTS/audio system.
+ * Falls back across Spanish locales because es-SV is not installed on every device.
  */
 object JarvisVoice {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -68,10 +67,20 @@ object JarvisVoice {
                     return@post
                 }
 
-                val languageResult = engine.setLanguage(Locale("es", "SV"))
+                // Try the local Salvadoran locale first, then common Spanish packs.
+                val spanishLocales = listOf(
+                    Locale("es", "SV"),
+                    Locale("es", "MX"),
+                    Locale("es", "US"),
+                    Locale("es", "ES"),
+                    Locale("es")
+                )
+                ready = spanishLocales.any { locale ->
+                    val result = engine.setLanguage(locale)
+                    result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
+                }
                 engine.setSpeechRate(0.92f)
-                ready = languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
 
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
@@ -104,7 +113,7 @@ object JarvisVoice {
                     pending?.let {
                         if (it.generation == generation.get()) {
                             pending = null
-                            it.onError("No hay una voz en español instalada en el teléfono.")
+                            it.onError("No hay una voz en español instalada en el teléfono. Instala una desde los ajustes de texto a voz.")
                         }
                     }
                 } else {
