@@ -287,7 +287,7 @@ class HandsFreeService : Service() {
                 } catch (error: Exception) {
                     val message = if (error is java.net.SocketTimeoutException) {
                         "La respuesta está tardando demasiado. Comprueba tu conexión."
-                    } else error.message ?: "No pude conectar con el cerebro de JARVIS."
+                    } else error.message ?: "No pude conectar con la IA en línea."
                     handler.post {
                         if (!isStopped) {
                             saveVoiceExchange(command, message)
@@ -552,7 +552,7 @@ class HandsFreeService : Service() {
                             ?: "Error HTTP ${response.code} al consultar JARVIS.")
                     }
                     return json?.optString("reply")?.takeIf { it.isNotBlank() }
-                        ?: throw IllegalStateException("El cerebro devolvió una respuesta vacía.")
+                        ?: throw IllegalStateException("La IA en línea devolvió una respuesta vacía.")
                 }
             }
         }
