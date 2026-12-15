@@ -132,7 +132,7 @@ object JarvisVoice {
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
-                    model = "$MODEL_DIR/es_MX-ald-medium.onnx",
+                    model = "$MODEL_DIR/es_MX-claude-high.onnx",
                     tokens = "$MODEL_DIR/tokens.txt"
                 ),
                 numThreads = 2,
