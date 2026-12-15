@@ -431,8 +431,8 @@ class MainActivity : ComponentActivity() {
                         .putExtra(AlarmClock.EXTRA_HOUR, hour)
                         .putExtra(AlarmClock.EXTRA_MINUTES, minute)
                         .putExtra(AlarmClock.EXTRA_MESSAGE, "OpenJarvis")
-                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-                    return launchSystemIntent(alarm, "Abriendo el reloj para confirmar la alarma.")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    return launchSystemIntent(alarm, "He enviado la alarma al reloj del teléfono para programarla.")
                 }
             }
             return "Dime la hora de la alarma, por ejemplo: pon una alarma a las 7:30 de la mañana."
