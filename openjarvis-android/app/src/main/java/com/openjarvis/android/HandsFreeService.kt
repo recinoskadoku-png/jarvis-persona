@@ -59,6 +59,7 @@ class HandsFreeService : Service() {
     @Volatile private var speaking = false
     @Volatile private var processingCommand = false
     @Volatile private var armed = false
+    @Volatile private var endConversationAfterSpeech = false
     private val disarmAfterSilence = Runnable {
         if (!processingCommand && !speaking && !isStopped) {
             armed = false
@@ -208,6 +209,12 @@ class HandsFreeService : Service() {
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        if (armed && (wakeNormalized.contains("terminar conversacion") || wakeNormalized.contains("termina conversacion") || wakeNormalized.contains("finalizar conversacion") || wakeNormalized.contains("cerrar conversacion"))) {
+            endConversationAfterSpeech = true
+            speak("Conversación terminada. Me quedaré en espera; di Jarvis cuando quieras hablar.")
+            return
+        }
 
         if (!armed) {
             // El servicio de voz puede variar ligeramente la pronunciación de «Jarvis».
@@ -583,9 +590,14 @@ class HandsFreeService : Service() {
                         handler.removeCallbacks(disarmAfterSilence)
                         stopSession()
                     } else if (audioRunning) {
-                        updateNotification("Micrófono conectado. Puedes seguir hablando sin repetir «Jarvis».")
+                        if (endConversationAfterSpeech) {
+                            endConversationAfterSpeech = false
+                            armed = false
+                            updateNotification("En espera. Di «Jarvis» para volver a conversar.")
+                        } else {
+                            updateNotification(if (armed) "Escuchando. Puedes seguir hablando sin repetir Jarvis." else "En espera. Di «Jarvis» para comenzar.")
+                        }
                         handler.removeCallbacks(disarmAfterSilence)
-                        handler.postDelayed(disarmAfterSilence, 45_000L)
                         scheduleListeningRestart(350L)
                     }
                 }
