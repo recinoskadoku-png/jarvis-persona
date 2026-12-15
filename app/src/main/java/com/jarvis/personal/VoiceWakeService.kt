@@ -30,8 +30,6 @@ import android.provider.ContactsContract
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.vosk.Model
@@ -48,21 +46,6 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 import java.util.concurrent.Executors
 
-private fun configureNaturalSpanishVoice(tts: TextToSpeech?) {
-    if (tts == null) return
-    val spanishVoices = tts.voices.orEmpty().filter { it.locale.language == "es" }
-    val masculine = spanishVoices.firstOrNull { voice ->
-        val name = voice.name.lowercase(Locale.ROOT)
-        name.contains("male") || name.contains("masculino") || name.contains("hombre")
-    }
-    val selected = masculine
-        ?: spanishVoices.filterNot { it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
-        ?: spanishVoices.maxByOrNull { it.quality }
-    if (selected != null) tts.voice = selected else tts.language = Locale("es", "SV")
-    tts.setSpeechRate(1.0f)
-    tts.setPitch(0.96f)
-}
-
 class VoiceWakeService : Service(), RecognitionListener {
     companion object {
         const val ACTION_START = "com.jarvis.personal.VOICE_START"
@@ -77,11 +60,9 @@ class VoiceWakeService : Service(), RecognitionListener {
     private var echoCanceler: AcousticEchoCanceler? = null
     private var noiseSuppressor: NoiseSuppressor? = null
     private var speech: SpeechService? = null
-    private var tts: TextToSpeech? = null
     @Volatile private var waitingForCommand = false
     @Volatile private var conversationActive = false
     @Volatile private var speaking = false
-    @Volatile private var ttsReady = false
     private var lastRecognizedText = ""
     private var lastRecognizedAt = 0L
     private var whatsappStep = 0
@@ -102,24 +83,6 @@ class VoiceWakeService : Service(), RecognitionListener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                configureNaturalSpanishVoice(tts)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) { speaking = true }
-                    override fun onDone(id: String?) {
-                        speaking = false
-                        speech?.setPause(false)
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(id: String?) {
-                        speaking = false
-                        speech?.setPause(false)
-                    }
-                })
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -632,7 +595,7 @@ class VoiceWakeService : Service(), RecognitionListener {
                     } else {
                         speaking = true
                         speech?.setPause(true)
-                        tts?.speak("Un momento, estoy consultando.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_thinking")
+                        say("Un momento, estoy consultando.")
                         val recentContext = synchronized(conversationHistory) { conversationHistory.toList() }
                         CloudJarvisClient.ask(original, recentContext) { cloudReply ->
                             mainHandler.post {
@@ -1275,26 +1238,10 @@ class VoiceWakeService : Service(), RecognitionListener {
         windowManager = null
     }
 
+    /** Todas las respuestas habladas usan exclusivamente la voz Gemini en la nube. */
     private fun say(message: String) {
-        // Bloquea el reconocimiento ANTES de iniciar el audio: onStart de TTS
-        // puede llegar unos milisegundos tarde y el micrófono podría oír a JARVIS.
         speaking = true
         speech?.setPause(true)
-
-        // Respuestas operativas breves se dicen localmente: no esperan a Gemini,
-        // Supabase ni a la conexión de datos.
-        if (ttsReady && message.length <= 110) {
-            val result = tts?.speak(
-                message,
-                TextToSpeech.QUEUE_FLUSH,
-                android.os.Bundle().apply {
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
-                },
-                "jarvis_fast_reply"
-            ) ?: TextToSpeech.ERROR
-            if (result == TextToSpeech.SUCCESS) return
-        }
-
         val voice = getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
             .getString("voice", "Charon") ?: "Charon"
         CloudJarvisClient.speak(
@@ -1302,17 +1249,10 @@ class VoiceWakeService : Service(), RecognitionListener {
             message,
             voice,
             fallback = {
-                val result = tts?.speak(
-                    message,
-                    TextToSpeech.QUEUE_FLUSH,
-                    android.os.Bundle().apply {
-                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
-                    },
-                    "jarvis_wake_reply"
-                ) ?: TextToSpeech.ERROR
-                if (result == TextToSpeech.ERROR) {
+                mainHandler.post {
                     speaking = false
                     speech?.setPause(false)
+                    updateNotification("Voz Gemini no disponible · comprueba la conexión a Internet")
                 }
             },
             onFinished = {
@@ -1332,27 +1272,6 @@ class VoiceWakeService : Service(), RecognitionListener {
     private fun parsePartialText(json: String?): String? = try {
         if (json.isNullOrBlank()) null else JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
     } catch (_: Exception) { null }
-
-    /** Lee respuestas del motor local con Android TTS, sin solicitar voz en la nube. */
-    private fun sayOffline(message: String) {
-        speaking = true
-        speech?.setPause(true)
-        val result = if (ttsReady) {
-            tts?.speak(
-                message,
-                TextToSpeech.QUEUE_FLUSH,
-                android.os.Bundle().apply {
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, CloudJarvisClient.voiceVolume(this@VoiceWakeService))
-                },
-                "jarvis_offline_reply"
-            ) ?: TextToSpeech.ERROR
-        } else TextToSpeech.ERROR
-        if (result == TextToSpeech.ERROR) {
-            speaking = false
-            speech?.setPause(false)
-            updateNotification("Respuesta local lista; el motor de voz del teléfono no está disponible")
-        }
-    }
 
     private fun rememberConversationTurn(userText: String, assistantText: String) {
         synchronized(conversationHistory) {
@@ -1419,9 +1338,6 @@ class VoiceWakeService : Service(), RecognitionListener {
         try { noiseSuppressor?.release() } catch (_: Exception) { }
         echoCanceler = null
         noiseSuppressor = null
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
         executor.shutdownNow()
         super.onDestroy()
     }
