@@ -257,32 +257,53 @@ class HandsFreeService : Service() {
     private fun handleCommand(command: String) {
         if (processingCommand || isStopped) return
         processingCommand = true
-        val local = runLocalCommand(command)
+
+        // Una excepción de una acción local no debe dejar bloqueada la escucha.
+        val local = try {
+            runLocalCommand(command)
+        } catch (error: Exception) {
+            android.util.Log.e("OpenJarvisCommand", "Falló una orden local", error)
+            "No pude completar esa acción. " + (error.message ?: "Comprueba los permisos y vuelve a intentarlo.")
+        }
         if (local != null) {
             saveVoiceExchange(command, local)
             speak(local)
             return
         }
+
         val context = conversationContext.takeLast(6).toList()
-        executor.execute {
-            try {
-                val answer = askBrain(command, context)
-                handler.post {
-                    saveVoiceExchange(command, answer)
-                    speak(answer)
-                }
-            } catch (e: Exception) {
-                val message = if (e is java.net.SocketTimeoutException) {
-                    "La respuesta está tardando demasiado. Comprueba tu conexión."
-                } else e.message ?: "No pude conectar con el cerebro de JARVIS."
-                handler.post {
-                    saveVoiceExchange(command, message)
-                    speak(message)
+        try {
+            executor.execute {
+                try {
+                    val answer = askBrain(command, context)
+                    handler.post {
+                        if (!isStopped) {
+                            saveVoiceExchange(command, answer)
+                            speak(answer)
+                        } else {
+                            processingCommand = false
+                        }
+                    }
+                } catch (error: Exception) {
+                    val message = if (error is java.net.SocketTimeoutException) {
+                        "La respuesta está tardando demasiado. Comprueba tu conexión."
+                    } else error.message ?: "No pude conectar con el cerebro de JARVIS."
+                    handler.post {
+                        if (!isStopped) {
+                            saveVoiceExchange(command, message)
+                            speak(message)
+                        } else {
+                            processingCommand = false
+                        }
+                    }
                 }
             }
+        } catch (error: Exception) {
+            android.util.Log.e("OpenJarvisCommand", "No se pudo iniciar el trabajo de IA", error)
+            processingCommand = false
+            speak("No pude iniciar la consulta. Inténtalo de nuevo.")
         }
     }
-
     private fun loadConversationContext() {
         runCatching {
             val raw = getSharedPreferences("openjarvis_chat", MODE_PRIVATE).getString("history", "[]") ?: "[]"
