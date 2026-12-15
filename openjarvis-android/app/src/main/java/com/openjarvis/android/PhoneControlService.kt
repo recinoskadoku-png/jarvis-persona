@@ -33,14 +33,24 @@ class PhoneControlService : AccessibilityService() {
     }
 
     fun swipe(direction: String): Boolean {
-        val (sx, sy, ex, ey) = when (direction) {
-            "up" -> listOf(540f, 1500f, 540f, 450f)
-            "down" -> listOf(540f, 450f, 540f, 1500f)
-            "left" -> listOf(900f, 950f, 180f, 950f)
-            "right" -> listOf(180f, 950f, 900f, 950f)
+        // Use the actual display dimensions instead of fixed 1080p coordinates.
+        // This keeps gestures usable across Redmi and other Android screen sizes.
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels.toFloat()
+        val height = metrics.heightPixels.toFloat()
+        val cx = width * 0.5f
+        val cy = height * 0.55f
+        val marginX = width * 0.16f
+        val top = height * 0.22f
+        val bottom = height * 0.82f
+        val points = when (direction) {
+            "up" -> floatArrayOf(cx, bottom, cx, top)
+            "down" -> floatArrayOf(cx, top, cx, bottom)
+            "left" -> floatArrayOf(width - marginX, cy, marginX, cy)
+            "right" -> floatArrayOf(marginX, cy, width - marginX, cy)
             else -> return false
         }
-        val path = Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
+        val path = Path().apply { moveTo(points[0], points[1]); lineTo(points[2], points[3]) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
             .build()
