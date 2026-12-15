@@ -7,6 +7,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioManager
+import android.provider.AlarmClock
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.UUID
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -203,6 +211,66 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             return "De acuerdo. Voy a detener el modo manos libres."
         }
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+
+        // Recordatorios por voz: "recuérdame llamar en 20 minutos".
+        val reminderMatch = Regex("(?:recuérdame|recordarme|avísame)\\s+(.+?)\\s+en\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
+        if (reminderMatch != null) {
+            val reminderText = reminderMatch.groupValues[1].trim().replaceFirstChar { it.uppercase(Locale("es", "SV")) }
+            val amount = reminderMatch.groupValues[2].toLongOrNull() ?: 0L
+            val unit = reminderMatch.groupValues[3]
+            val delayMinutes = when {
+                unit.startsWith("hora") -> amount * 60
+                unit.startsWith("minuto") -> amount
+                else -> (amount + 59) / 60
+            }
+            if (reminderText.isNotBlank() && delayMinutes in 1..43200) {
+                val data = Data.Builder().putString(ReminderWorker.KEY_TITLE, reminderText).build()
+                val delay = if (unit.startsWith("segundo")) amount.coerceAtLeast(1) else delayMinutes
+                val delayUnit = if (unit.startsWith("segundo")) TimeUnit.SECONDS else TimeUnit.MINUTES
+                val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+                    .setInitialDelay(delay, delayUnit).setInputData(data).build()
+                WorkManager.getInstance(this).enqueueUniqueWork(
+                    "openjarvis-reminder-${UUID.randomUUID()}",
+                    androidx.work.ExistingWorkPolicy.KEEP, request
+                )
+                val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                speak(if (notificationsAllowed) "Listo. Te recordaré: $reminderText." else "El recordatorio quedó programado. Activa las notificaciones de OpenJarvis para recibir el aviso.")
+                return
+            }
+            speak("Dime qué debo recordarte y en cuánto tiempo. Por ejemplo: recuérdame llamar en 20 minutos.")
+            return
+        }
+
+        // Alarmas nativas: Android muestra su pantalla para confirmar la programación.
+        if (q.contains("alarma") || q.contains("despiértame") || q.contains("despiertame")) {
+            val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la mañana|de la tarde|de la noche)?").find(q)
+            if (match != null) {
+                var hour = match.groupValues[1].toIntOrNull() ?: -1
+                val minute = match.groupValues[2].toIntOrNull() ?: 0
+                val meridiem = match.groupValues[3]
+                if ((meridiem.contains("pm") || meridiem.contains("tarde") || meridiem.contains("noche")) && hour in 1..11) hour += 12
+                if ((meridiem.contains("am") || meridiem.contains("mañana")) && hour == 12) hour = 0
+                if (hour in 0..23 && minute in 0..59) {
+                    val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                        .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "OpenJarvis")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        startActivity(alarm)
+                        speak("Abriendo el reloj para confirmar tu alarma.")
+                    } catch (_: Exception) {
+                        speak("No pude abrir la aplicación de reloj para programar la alarma.")
+                    }
+                    return
+                }
+            }
+            speak("Dime la hora, por ejemplo: pon una alarma a las 7:30 de la mañana.")
+            return
+        }
+
         if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             return "He subido el volumen."
