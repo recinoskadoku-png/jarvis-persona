@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Original offline JARVIS voice. The Spanish model is bundled in app assets by CI.
@@ -22,7 +23,7 @@ object JarvisVoice {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var engine: OfflineTts? = null
     @Volatile private var currentTrack: AudioTrack? = null
-    @Volatile private var stopRequested = false
+    private val generation = AtomicLong(0)
 
     fun preload(context: Context) {
         worker.execute {
@@ -45,9 +46,10 @@ object JarvisVoice {
             onComplete()
             return
         }
-        stopRequested = false
+        val requestGeneration = generation.incrementAndGet()
         worker.execute {
             try {
+                if (generation.get() != requestGeneration) return@execute
                 val tts = engine ?: createEngine(context.applicationContext).also { engine = it }
                 val phonemes = piperPhonemizeText(text, "es")
                     ?: throw IllegalStateException("No se pudo preparar la pronunciación en español.")
@@ -64,7 +66,7 @@ object JarvisVoice {
                         phonemeCodepoints = phonemeCodes
                     )
                 )
-                if (stopRequested || audio.samples.isEmpty()) {
+                if (generation.get() != requestGeneration || audio.samples.isEmpty()) {
                     onComplete()
                     return@execute
                 }
@@ -102,7 +104,7 @@ object JarvisVoice {
                     }
                     onStarted()
                     var offset = 0
-                    while (offset < audio.samples.size && !stopRequested) {
+                    while (offset < audio.samples.size && generation.get() == requestGeneration) {
                         val written = player.write(
                             audio.samples,
                             offset,
@@ -113,7 +115,7 @@ object JarvisVoice {
                         if (written == 0) throw IllegalStateException("La reproducción de JARVIS se quedó sin avance.")
                         offset += written
                     }
-                    if (!stopRequested && offset < audio.samples.size) {
+                    if (generation.get() == requestGeneration && offset < audio.samples.size) {
                         throw IllegalStateException("La reproducción de JARVIS terminó antes de tiempo.")
                     }
                 } finally {
@@ -121,7 +123,7 @@ object JarvisVoice {
                     player.release()
                     if (currentTrack === player) currentTrack = null
                 }
-                onComplete()
+                if (generation.get() == requestGeneration) onComplete()
             } catch (error: Exception) {
                 currentTrack?.let { track ->
                     runCatching { track.pause() }
@@ -130,13 +132,13 @@ object JarvisVoice {
                     runCatching { track.release() }
                 }
                 currentTrack = null
-                onError(error.message ?: "No se pudo generar la voz de JARVIS.")
+                if (generation.get() == requestGeneration) onError(error.message ?: "No se pudo generar la voz de JARVIS.")
             }
         }
     }
 
     fun stop() {
-        stopRequested = true
+        generation.incrementAndGet()
         currentTrack?.let { track ->
             runCatching { track.pause() }
             runCatching { track.flush() }
