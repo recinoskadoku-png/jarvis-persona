@@ -393,11 +393,10 @@ class VoiceWakeService : Service(), RecognitionListener {
                 else handleCallConversation(contactQuery)
                 statusMessage = "Preparando llamada telefónica"
             }
-            (text.startsWith("programa una alarma") || text.startsWith("pon una alarma") ||
-                text.startsWith("establece una alarma") || text.startsWith("crea una alarma") ||
-                text.startsWith("alarma para") || text.startsWith("alarma a las") ||
+            (text.contains("alarma") && (text.startsWith("programa") || text.startsWith("pon") ||
+                text.startsWith("establece") || text.startsWith("crea") || text.startsWith("alarma") ||
                 text.startsWith("levantame") || text.startsWith("despiertame") ||
-                text.startsWith("despierta me")) -> setAlarm(text)
+                text.startsWith("despierta me"))) || text.startsWith("despiertame en") -> setAlarm(text)
             text.contains("recuérdame") || text.contains("recuerdame") || text.contains("recordatorio") -> createReminder(original)
             text.contains("clima") || text.contains("pronostico") || text.contains("pronóstico") || text.contains("tiempo") -> {
                 val city = Regex("(?:en|de) (.+)$").find(text)?.groupValues?.getOrNull(1)?.trim()
@@ -720,36 +719,55 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun setAlarm(command: String) {
         val normalized = normalize(command)
-        val match = Regex("(?:a las|para las|alarma las)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
-        if (match == null) {
-            say("Dime la hora. Por ejemplo: Jarvis, levántame a las 6 de la mañana.")
-            return
-        }
-        var hour = match.groupValues[1].toIntOrNull() ?: -1
-        val minute = match.groupValues[2].toIntOrNull() ?: 0
-        val period = match.groupValues[3]
-        if (period == "pm" || period == "de la tarde" || period == "de la noche") {
-            if (hour in 1..11) hour += 12
-        } else if (period == "am" || period == "de la manana" || period == "de la madrugada") {
-            if (hour == 12) hour = 0
-        }
-        if (hour !in 0..23 || minute !in 0..59) {
-            say("Esa hora no es válida. Inténtalo de nuevo.")
-            return
-        }
-        val wake = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, hour)
-            set(java.util.Calendar.MINUTE, minute)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+        val now = System.currentTimeMillis()
+        val relative = Regex("(?:dentro de|en)\\s+(\\d{1,3})\\s+(segundos?|minutos?|horas?)").find(normalized)
+        val targetMillis: Long
+        if (relative != null) {
+            val amount = relative.groupValues[1].toLongOrNull() ?: 0L
+            val unit = relative.groupValues[2]
+            val delta = when {
+                unit.startsWith("segundo") -> amount * 1000L
+                unit.startsWith("minuto") -> amount * 60_000L
+                else -> amount * 3_600_000L
+            }
+            if (amount <= 0L || delta <= 0L) {
+                say("Dime cuánto tiempo falta para la alarma.")
+                return
+            }
+            targetMillis = now + delta
+        } else {
+            val match = Regex("(?:a las|para las|alarma las|a la)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
+            if (match == null) {
+                say("Dime la hora o el tiempo. Por ejemplo: pon una alarma dentro de 2 minutos, o a las 6 de la mañana.")
+                return
+            }
+            var hour = match.groupValues[1].toIntOrNull() ?: -1
+            val minute = match.groupValues[2].toIntOrNull() ?: 0
+            val period = match.groupValues[3]
+            if (period == "pm" || period == "de la tarde" || period == "de la noche") {
+                if (hour in 1..11) hour += 12
+            } else if (period == "am" || period == "de la manana" || period == "de la madrugada") {
+                if (hour == 12) hour = 0
+            }
+            if (hour !in 0..23 || minute !in 0..59) {
+                say("Esa hora no es válida. Inténtalo de nuevo.")
+                return
+            }
+            val wake = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour)
+                set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now) add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+            targetMillis = wake.timeInMillis
         }
         val label = "Alarma solicitada por voz"
-        if (WakeUpAlarmScheduler.scheduleAt(this, wake.timeInMillis, label)) {
-            val whenText = java.text.SimpleDateFormat("HH:mm", Locale("es", "SV")).format(wake.time)
-            say("Listo. Te despertaré a las $whenText. Cuando suene, te saludaré y te diré tus pendientes.")
+        if (WakeUpAlarmScheduler.scheduleAt(this, targetMillis, label)) {
+            val whenText = java.text.SimpleDateFormat("HH:mm", Locale("es", "SV")).format(java.util.Date(targetMillis))
+            say("Listo. Alarma programada para las $whenText.")
         } else {
-            say("No pude programar el despertador. Comprueba los permisos de alarmas y notificaciones de JARVIS.")
+            say("Android no aceptó la alarma. Revisa que la aplicación Reloj del teléfono esté disponible.")
         }
     }
 
