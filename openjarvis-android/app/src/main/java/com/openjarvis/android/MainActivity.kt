@@ -327,6 +327,25 @@ class MainActivity : ComponentActivity() {
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
                         ) { Text("DETENER", fontSize = 9.sp, maxLines = 1) }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this@MainActivity)) {
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+                                status = "Concede el permiso de mostrar sobre otras aplicaciones y vuelve a pulsar BURBUJA."
+                            } else {
+                                try {
+                                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java))
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        else status = if (startHandsFreeSession()) "Burbuja activa. Di Jarvis para conversar; mantén pulsada la burbuja para detener." else "No se pudo iniciar el micrófono."
+                                    } else handsFreeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                } catch (_: Exception) { status = "No pude iniciar la burbuja. Comprueba los permisos." }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, violet.copy(alpha = 0.6f))
+                    ) { Text("◉ BURBUJA FLOTANTE", fontSize = 10.sp) }
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         TextButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("Permitir notificaciones y recordatorios", color = muted, fontSize = 10.sp)
