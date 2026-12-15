@@ -65,7 +65,7 @@ class HandsFreeService : Service() {
     @Volatile private var stopAfterSpeech = false
     @Volatile private var speaking = false
     @Volatile private var processingCommand = false
-    private var armed = false
+    @Volatile private var armed = false
     private val disarmAfterSilence = Runnable {
         if (!processingCommand && !speaking && !isStopped) {
             armed = false
