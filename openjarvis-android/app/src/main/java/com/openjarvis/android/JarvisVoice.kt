@@ -18,11 +18,21 @@ import java.util.concurrent.Executors
  * Speech generation and playback happen off the UI thread.
  */
 object JarvisVoice {
-    private const val MODEL_DIR = "vits-piper-es_MX-ald-medium"
+    private const val MODEL_DIR = "vits-piper-es_MX-claude-high"
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var engine: OfflineTts? = null
     @Volatile private var currentTrack: AudioTrack? = null
     @Volatile private var stopRequested = false
+
+    fun preload(context: Context) {
+        worker.execute {
+            try {
+                if (engine == null) engine = createEngine(context.applicationContext)
+            } catch (error: Exception) {
+                android.util.Log.e("OpenJarvisVoice", "No se pudo precargar la voz local", error)
+            }
+        }
+    }
 
     fun speak(
         context: Context,
@@ -50,7 +60,7 @@ object JarvisVoice {
                     text = "",
                     config = GenerationConfig(
                         sid = 0,
-                        speed = 0.90f,
+                        speed = 0.88f,
                         phonemeCodepoints = phonemeCodes
                     )
                 )
@@ -81,7 +91,7 @@ object JarvisVoice {
                     .setBufferSizeInBytes(minBuffer)
                     .build()
                 currentTrack = player
-                runCatching { player.playbackRate = (audio.sampleRate * 0.97f).toInt() }
+                runCatching { player.playbackRate = (audio.sampleRate * 0.93f).toInt() }
                 onStarted()
                 player.play()
                 var offset = 0
