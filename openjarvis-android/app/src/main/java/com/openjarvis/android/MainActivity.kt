@@ -396,8 +396,9 @@ class MainActivity : ComponentActivity() {
 
         // WhatsApp abre un borrador dirigido al número; el usuario revisa y pulsa Enviar.
         val whatsappMessage = Regex(
-            "^(?:envía|envia|manda|mandar)\\s+(?:(?:un\\s+)?mensaje\\s+)?(?:por\\s+)?whatsapp\\s+a\\s+([+0-9][0-9\\s().-]{7,20})\\s+(?:diciendo|que\\s+diga|con\\s+el\\s+mensaje|el\\s+mensaje)\\s+(.+)$"
-        ).find(q)
+            "^(?:envía|envia|manda|mandar)\\s+(?:(?:un\\s+)?mensaje\\s+)?(?:por\\s+)?whatsapp\\s+a\\s+([+0-9][0-9\\s().-]{7,20})\\s+(?:diciendo|que\\s+diga|con\\s+el\\s+mensaje|el\\s+mensaje)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).find(raw.trim())
         if (whatsappMessage != null) {
             val digits = whatsappMessage.groupValues[1].filter { it.isDigit() }
             val messageText = whatsappMessage.groupValues[2].trim()
