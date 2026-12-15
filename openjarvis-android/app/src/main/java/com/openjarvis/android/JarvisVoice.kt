@@ -71,11 +71,15 @@ object JarvisVoice {
                     onComplete()
                     return@execute
                 }
-                val minBuffer = AudioTrack.getMinBufferSize(
+                val minBufferResult = AudioTrack.getMinBufferSize(
                     audio.sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_FLOAT
-                ).coerceAtLeast(4096)
+                )
+                check(minBufferResult > 0) {
+                    "Android no admite el formato de audio de la voz de JARVIS."
+                }
+                val minBuffer = minBufferResult.coerceAtLeast(4096)
                 val player = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
