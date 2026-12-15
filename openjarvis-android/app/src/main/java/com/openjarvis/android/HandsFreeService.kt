@@ -235,11 +235,9 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
                 )
                 val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                speak(if (notificationsAllowed) "Listo. Te recordaré: $reminderText." else "El recordatorio quedó programado. Activa las notificaciones de OpenJarvis para recibir el aviso.")
-                return
+                return if (notificationsAllowed) "Listo. Te recordaré: $reminderText." else "El recordatorio quedó programado. Activa las notificaciones de OpenJarvis para recibir el aviso."
             }
-            speak("Dime qué debo recordarte y en cuánto tiempo. Por ejemplo: recuérdame llamar en 20 minutos.")
-            return
+            return "Dime qué debo recordarte y en cuánto tiempo. Por ejemplo: recuérdame llamar en 20 minutos."
         }
 
         // Alarmas nativas: Android muestra su pantalla para confirmar la programación.
@@ -260,15 +258,13 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         startActivity(alarm)
-                        speak("Abriendo el reloj para confirmar tu alarma.")
+                        return "Abriendo el reloj para confirmar tu alarma."
                     } catch (_: Exception) {
-                        speak("No pude abrir la aplicación de reloj para programar la alarma.")
+                        return "No pude abrir la aplicación de reloj para programar la alarma."
                     }
-                    return
                 }
             }
-            speak("Dime la hora, por ejemplo: pon una alarma a las 7:30 de la mañana.")
-            return
+            return "Dime la hora, por ejemplo: pon una alarma a las 7:30 de la mañana."
         }
 
         if (q.contains("sube") && q.contains("volumen") || q == "subir volumen") {
