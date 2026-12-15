@@ -79,7 +79,7 @@ class HandsFreeService : Service() {
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, buildNotification())
-        if (audioThread?.isAlive != true) {
+        if (!audioRunning || audioThread?.isAlive != true) {
             isStopped = false
             audioRunning = true
             audioThread = Thread({ startLocalListening() }, "OpenJarvis-Local-ASR").apply {
@@ -153,11 +153,24 @@ class HandsFreeService : Service() {
             }
             audioRecord = recorder
             recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                "Android no inició la captura de audio. Revisa el permiso del micrófono y el acceso al micrófono del sistema."
+            }
+            updateNotification("Micrófono conectado. Di «Jarvis» para comenzar.")
 
             val buffer = ShortArray(512)
             while (audioRunning && !isStopped) {
                 val count = recorder.read(buffer, 0, buffer.size)
-                if (count <= 0) continue
+                if (count < 0) {
+                    val detail = when (count) {
+                        AudioRecord.ERROR_INVALID_OPERATION -> "Android rechazó la lectura del micrófono."
+                        AudioRecord.ERROR_BAD_VALUE -> "Android recibió un formato de audio no válido."
+                        AudioRecord.ERROR_DEAD_OBJECT -> "Android desconectó el micrófono. Reinicia el modo manos libres."
+                        else -> "Error de lectura del micrófono ($count)."
+                    }
+                    throw IllegalStateException(detail)
+                }
+                if (count == 0) continue
                 if (speaking || stopAfterSpeech) {
                     detector.reset()
                     continue
@@ -176,9 +189,14 @@ class HandsFreeService : Service() {
                 }
             }
         } catch (error: Exception) {
+            android.util.Log.e("OpenJarvisASR", "Falló el reconocimiento manos libres", error)
             if (!isStopped && audioRunning) {
+                val detail = error.message ?: "No pude iniciar el reconocimiento de voz local."
                 handler.post {
-                    if (!isStopped) speak(error.message ?: "No pude iniciar el reconocimiento de voz local.")
+                    if (!isStopped) {
+                        audioRunning = false
+                        updateNotification("Escucha detenida: $detail Abre OpenJarvis y vuelve a activar manos libres.")
+                    }
                 }
             }
         } finally {
@@ -483,25 +501,41 @@ class HandsFreeService : Service() {
         JarvisVoice.speak(
             applicationContext,
             message,
-            onStarted = { speaking = true },
+            onStarted = {
+                speaking = true
+                handler.post { updateNotification("JARVIS está respondiendo. Después seguirá escuchando.") }
+            },
             onComplete = {
                 handler.post {
                     speaking = false
                     if (stopAfterSpeech) stopSession()
+                    else if (audioRunning) updateNotification("Micrófono conectado. Di «Jarvis» para continuar.")
                 }
             },
-            onError = {
+            onError = { detail ->
+                android.util.Log.e("OpenJarvisVoice", "Falló la voz sin conexión: $detail")
                 handler.post {
                     speaking = false
+                    updateNotification("No se pudo reproducir la voz local: $detail")
                     if (stopAfterSpeech) stopSession()
                 }
             }
         )
     }
 
+    private fun updateNotification(status: String) {
+        if (isStopped) return
+        runCatching {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, buildNotification(status))
+        }.onFailure {
+            android.util.Log.e("OpenJarvisService", "No se pudo actualizar el estado", it)
+        }
+    }
+
     @Volatile private var isStopped = false
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(status: String = "Di «Jarvis» para activar la conversación. Toca Detener para apagar el micrófono."): Notification {
         val stopIntent = PendingIntent.getService(
             this, 2, Intent(this, HandsFreeService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -513,7 +547,7 @@ class HandsFreeService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("OpenJarvis está escuchando")
-            .setContentText("Di «Jarvis» para activar la conversación. Toca Detener para apagar el micrófono.")
+            .setContentText(status)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Detener", stopIntent)
