@@ -34,7 +34,7 @@ La clave privada del proveedor de IA permanece en el backend. El secreto de GitH
 
 ## Límites de esta versión
 
-Los recordatorios locales usan WorkManager y requieren permiso de notificaciones en Android 13 o posterior. Las alarmas y temporizadores se entregan a la aplicación Reloj instalada; OpenJarvis no mantiene un motor propio de alarmas. El clima, las noticias y las consultas web requieren internet y una aplicación/proveedor de búsqueda compatible.
+Los recordatorios locales usan WorkManager y requieren permiso de notificaciones en Android 13 o posterior. Las alarmas se envían directamente a la aplicación Reloj instalada mediante la acción estándar de Android con la opción de omitir su interfaz. El resultado depende de que el reloj del fabricante admita esa opción; OpenJarvis no mantiene un motor propio de alarmas. El clima, las noticias y las consultas web requieren internet y una aplicación/proveedor de búsqueda compatible.
 
 - El modo manos libres recrea el reconocedor cuando ciertos errores del proveedor dejan la escucha bloqueada. Aun así, el sistema puede suspender o interrumpir el reconocimiento; no garantiza micrófono continuo permanente.
 - El modo manos libres es experimental: depende del servicio de reconocimiento de voz disponible en Android, puede requerir internet y consume batería. No es un detector de palabra de activación de bajo consumo ni garantiza escucha continua si Android o el proveedor de voz interrumpen el reconocimiento. Debe iniciarse desde la app visible con permisos de micrófono y notificaciones.
