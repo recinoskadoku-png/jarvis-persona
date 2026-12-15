@@ -205,7 +205,7 @@ class VoiceWakeService : Service(), RecognitionListener {
         synchronized(conversationHistory) { conversationHistory.clear() }
         waitingForCommand = true
         conversationActive = true
-        say("Te escucho.")
+        // No esperar la voz Gemini para confirmar la activación: eso bloqueaba el micrófono\n        // durante la síntesis de red. El reconocimiento ya está activo, así que\n        // dejamos la escucha disponible inmediatamente y actualizamos el indicador.
         updateNotification("JARVIS está activo · conversación continua")
     }
     override fun onFinalResult(hypothesis: String?) {
