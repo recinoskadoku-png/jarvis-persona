@@ -61,7 +61,7 @@ class HandsFreeService : Service() {
     @Volatile private var vad: Vad? = null
     @Volatile private var offlineRecognizer: OfflineRecognizer? = null
     @Volatile private var cachedToken: String? = null
-    private var stopAfterSpeech = false
+    @Volatile private var stopAfterSpeech = false
     @Volatile private var speaking = false
     private var armed = false
     private val conversationContext = mutableListOf<Pair<String, String>>()
