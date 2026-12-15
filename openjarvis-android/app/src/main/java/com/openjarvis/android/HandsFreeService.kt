@@ -7,9 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.os.Bundle
 import android.view.KeyEvent
 import android.provider.AlarmClock
 import android.Manifest
@@ -33,14 +34,6 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
-import com.k2fsa.sherpa.onnx.SileroVadModelConfig
-import com.k2fsa.sherpa.onnx.Vad
-import com.k2fsa.sherpa.onnx.VadModelConfig
 
 /**
  * Opt-in hands-free session. It must be started by the visible Activity after
@@ -56,11 +49,9 @@ class HandsFreeService : Service() {
         .callTimeout(100, TimeUnit.SECONDS)
         .build()
 
-    private var audioRecord: AudioRecord? = null
-    private var audioThread: Thread? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var audioRunning = false
-    @Volatile private var vad: Vad? = null
-    @Volatile private var offlineRecognizer: OfflineRecognizer? = null
+    private var restartListening: Runnable? = null
     @Volatile private var cachedToken: String? = null
     @Volatile private var stopAfterSpeech = false
     @Volatile private var speaking = false
@@ -87,147 +78,89 @@ class HandsFreeService : Service() {
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, buildNotification())
-        if (!audioRunning || audioThread?.isAlive != true) {
+        if (!audioRunning) {
             isStopped = false
             audioRunning = true
-            audioThread = Thread({ startLocalListening() }, "OpenJarvis-Local-ASR").apply {
-                priority = Thread.NORM_PRIORITY
-                start()
-            }
+            startAndroidListening()
         }
         return START_NOT_STICKY
     }
 
-    /** One uninterrupted microphone session using local Sherpa VAD + Whisper. */
-    private fun startLocalListening() {
-        var localVad: Vad? = null
-        var localRecognizer: OfflineRecognizer? = null
-        var recorder: AudioRecord? = null
+    /**
+     * Reconocimiento continuo mediante el servicio de voz de Android.
+     * Usa el mismo motor del dictado del teléfono, configurado en español.
+     */
+    private fun startAndroidListening() {
+        if (!audioRunning || isStopped || speaking || processingCommand) return
         try {
-            val vadConfig = VadModelConfig(
-                sileroVadModelConfig = SileroVadModelConfig(
-                    model = "silero_vad.onnx",
-                    threshold = 0.35f,
-                    minSilenceDuration = 0.45f,
-                    minSpeechDuration = 0.12f,
-                    windowSize = 512,
-                    maxSpeechDuration = 12.0f
-                ),
-                sampleRate = 16000,
-                numThreads = 1,
-                provider = "cpu"
-            )
-            val detector = Vad(assetManager = assets, config = vadConfig)
-            localVad = detector
-            vad = detector
+            if (speechRecognizer == null) {
+                speechRecognizer = if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                ) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                else SpeechRecognizer.createSpeechRecognizer(this)
 
-            val whisperDir = "sherpa-onnx-whisper-tiny"
-            val modelConfig = OfflineModelConfig(
-                whisper = OfflineWhisperModelConfig(
-                    encoder = "$whisperDir/tiny-encoder.int8.onnx",
-                    decoder = "$whisperDir/tiny-decoder.int8.onnx",
-                    language = "es",
-                    task = "transcribe"
-                ),
-                tokens = "$whisperDir/tiny-tokens.txt",
-                modelType = "whisper",
-                numThreads = 4,
-                provider = "cpu"
-            )
-            val asr = OfflineRecognizer(
-                assetManager = assets,
-                config = OfflineRecognizerConfig(
-                    featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
-                    modelConfig = modelConfig
-                )
-            )
-            localRecognizer = asr
-            offlineRecognizer = asr
-
-            if (!audioRunning || isStopped) return
-            val minBytes = AudioRecord.getMinBufferSize(
-                16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            check(minBytes > 0) { "Android no pudo preparar el micrófono." }
-            recorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                16000,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBytes * 2, 8192)
-            )
-            check(recorder.state == AudioRecord.STATE_INITIALIZED) {
-                "No se pudo iniciar el micrófono de OpenJarvis."
-            }
-            audioRecord = recorder
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                "Android no inició la captura de audio. Revisa el permiso del micrófono y el acceso al micrófono del sistema."
-            }
-            updateNotification("Micrófono conectado. Di «Jarvis» para comenzar.")
-
-            val buffer = ShortArray(512)
-            while (audioRunning && !isStopped) {
-                val count = recorder.read(buffer, 0, buffer.size)
-                if (count < 0) {
-                    val detail = when (count) {
-                        AudioRecord.ERROR_INVALID_OPERATION -> "Android rechazó la lectura del micrófono."
-                        AudioRecord.ERROR_BAD_VALUE -> "Android recibió un formato de audio no válido."
-                        AudioRecord.ERROR_DEAD_OBJECT -> "Android desconectó el micrófono. Reinicia el modo manos libres."
-                        else -> "Error de lectura del micrófono ($count)."
+                speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        if (!isStopped) updateNotification("Micrófono conectado. Di «Jarvis» para comenzar.")
                     }
-                    throw IllegalStateException(detail)
-                }
-                if (count == 0) continue
-                if (speaking || stopAfterSpeech) {
-                    detector.reset()
-                    continue
-                }
-                val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                detector.acceptWaveform(samples)
-                while (!detector.empty() && audioRunning && !speaking && !stopAfterSpeech) {
-                    val segment = detector.front()
-                    detector.pop()
-                    val transcript = transcribeSegment(asr, segment.samples)
-                    if (transcript.isNotBlank()) {
-                        handler.post {
-                            if (!isStopped && !speaking && !stopAfterSpeech) processPhrase(transcript)
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(error: Int) {
+                        android.util.Log.w("OpenJarvisASR", "Error del reconocimiento Android: $error")
+                        scheduleListeningRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 450L)
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull().orEmpty().trim()
+                        if (phrase.isNotBlank() && !isStopped && !speaking && !processingCommand) {
+                            android.util.Log.d("OpenJarvisASR", "Android reconoció: $phrase")
+                            processPhrase(phrase)
                         }
+                        scheduleListeningRestart(500L)
                     }
-                }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
             }
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-SV")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-SV")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            speechRecognizer?.startListening(request)
         } catch (error: Exception) {
-            android.util.Log.e("OpenJarvisASR", "Falló el reconocimiento manos libres", error)
-            if (!isStopped && audioRunning) {
-                val detail = error.message ?: "No pude iniciar el reconocimiento de voz local."
-                handler.post {
-                    if (!isStopped) {
-                        audioRunning = false
-                        updateNotification("Escucha detenida: $detail Abre OpenJarvis y vuelve a activar manos libres.")
-                    }
-                }
-            }
-        } finally {
-            audioRunning = false
-            runCatching { recorder?.stop() }
-            runCatching { recorder?.release() }
-            if (audioRecord === recorder) audioRecord = null
-            runCatching { localVad?.release() }
-            runCatching { localRecognizer?.release() }
-            if (vad === localVad) vad = null
-            if (offlineRecognizer === localRecognizer) offlineRecognizer = null
+            android.util.Log.e("OpenJarvisASR", "No se pudo iniciar el reconocimiento Android", error)
+            updateNotification("No se pudo iniciar el reconocimiento de voz. Comprueba el servicio de voz del teléfono.")
+            scheduleListeningRestart(1500L)
         }
     }
 
-    private fun transcribeSegment(recognizer: OfflineRecognizer, samples: FloatArray): String {
-        val stream = recognizer.createStream()
-        return try {
-            stream.acceptWaveform(samples, 16000)
-            recognizer.decode(stream)
-            recognizer.getResult(stream).text.trim()
-        } finally {
-            stream.release()
+    private fun scheduleListeningRestart(delayMs: Long) {
+        if (!audioRunning || isStopped) return
+        restartListening?.let(handler::removeCallbacks)
+        val task = Runnable {
+            if (audioRunning && !isStopped && !speaking && !processingCommand) {
+                runCatching { speechRecognizer?.cancel() }
+                startAndroidListening()
+            }
         }
+        restartListening = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    private fun stopAndroidListening() {
+        restartListening?.let(handler::removeCallbacks)
+        restartListening = null
+        runCatching { speechRecognizer?.cancel() }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        audioRunning = false
     }
 
     private fun processPhrase(phrase: String) {
@@ -593,9 +526,11 @@ class HandsFreeService : Service() {
             processingCommand = false
             return
         }
-        // Keep AudioRecord open; the capture loop discards frames while JARVIS speaks.
+        // Pausa el reconocimiento durante la respuesta para evitar eco.
         speaking = true
         processingCommand = true
+        restartListening?.let(handler::removeCallbacks)
+        runCatching { speechRecognizer?.cancel() }
         JarvisVoice.speak(
             applicationContext,
             message,
@@ -614,6 +549,7 @@ class HandsFreeService : Service() {
                         updateNotification("Micrófono conectado. Puedes seguir hablando sin repetir «Jarvis».")
                         handler.removeCallbacks(disarmAfterSilence)
                         handler.postDelayed(disarmAfterSilence, 45_000L)
+                        scheduleListeningRestart(350L)
                     }
                 }
             },
@@ -627,6 +563,7 @@ class HandsFreeService : Service() {
                     else {
                         handler.removeCallbacks(disarmAfterSilence)
                         handler.postDelayed(disarmAfterSilence, 45_000L)
+                        scheduleListeningRestart(350L)
                     }
                 }
             }
@@ -674,8 +611,7 @@ class HandsFreeService : Service() {
     private fun stopSession() {
         isStopped = true
         handler.removeCallbacksAndMessages(null)
-        audioRunning = false
-        try { audioRecord?.stop() } catch (_: Exception) {}
+        stopAndroidListening()
         JarvisVoice.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
