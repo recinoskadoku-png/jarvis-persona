@@ -16,6 +16,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,37 +57,23 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 
-private data class ChatMessage(val role: String, val content: String)
-
-class MainActivity : ComponentActivity() {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(100, TimeUnit.SECONDS)
-        .build()
-    private val executor = Executors.newSingleThreadExecutor()
-    private var tts: TextToSpeech? = null
-    @Volatile private var cachedToken: String? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("es", "SV")
-                tts?.setSpeechRate(0.95f)
-            }
-        }
-        setContent { OpenJarvisScreen() }
-    }
-
-    @Composable
+private data class ChatMessage(val role: S    @Composable
     private fun OpenJarvisScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var status by remember { mutableStateOf("Conectando con el cerebro de JARVIS 3.0…") }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         val messages = remember { mutableStateListOf<ChatMessage>().apply { addAll(loadMessages()) } }
+        val pulseTransition = rememberInfiniteTransition(label = "jarvis-pulse")
+        val pulse by pulseTransition.animateFloat(
+            initialValue = 0.94f, targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
+            label = "orb-pulse"
+        )
+        val cyan = Color(0xFF4DEBFF)
+        val violet = Color(0xFF9274FF)
+        val panel = Color(0xFF111B2D)
+        val muted = Color(0xFF9BAFC8)
 
         val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -99,14 +103,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchSpeech(speechLauncher)
-            else status = "Permite el micrófono para usar la voz."
+            if (granted) launchSpeech(speechLauncher) else status = "Permite el micrófono para usar la voz."
         }
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             status = if (granted) "Notificaciones permitidas. Ya puedo avisarte de tus recordatorios."
                 else "Activa las notificaciones de OpenJarvis en los ajustes del teléfono para recibir recordatorios."
         }
-
         val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
@@ -122,18 +124,64 @@ class MainActivity : ComponentActivity() {
             } else status = "Debes permitir el micrófono para iniciar el modo manos libres."
         }
 
-        MaterialTheme(colorScheme = darkColorScheme()) {
-            Scaffold { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-                    Text("OPENJARVIS", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Conectado al cerebro de JARVIS 3.0", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text(status, style = MaterialTheme.typography.bodySmall)
-                    if (messages.isNotEmpty()) {
-                        TextButton(
-                            onClick = { showClearHistoryDialog = true },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.End)
-                        ) { Text("Borrar conversación") }
+        MaterialTheme(colorScheme = darkColorScheme(
+            primary = cyan, secondary = violet, background = Color(0xFF070D18),
+            surface = panel, onPrimary = Color(0xFF04111B),
+            onBackground = Color(0xFFEAF6FF), onSurface = Color(0xFFEAF6FF)
+        )) {
+            Scaffold(containerColor = Color(0xFF070D18)) { padding ->
+                Column(
+                    Modifier.fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF101D34), Color(0xFF070D18), Color(0xFF090F1D))))
+                        .padding(padding).padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("OPENJARVIS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
+                            Text("PERSONAL AI  •  SYSTEM ONLINE", color = cyan, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(Modifier.clip(CircleShape).background(Color(0xFF123344)).border(1.dp, cyan.copy(alpha = 0.55f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(if (busy) violet else Color(0xFF57F6B2)))
+                                Text(if (busy) "THINKING" else "ONLINE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(status, color = muted, fontSize = 11.sp, maxLines = 2)
+                    Card(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xCC111F35)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = 0.20f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Canvas(Modifier.size(142.dp)) {
+                                val c = center
+                                val r = size.minDimension * 0.43f
+                                drawCircle(cyan.copy(alpha = 0.10f), radius = r * pulse)
+                                drawCircle(cyan.copy(alpha = 0.30f), radius = r * pulse, style = Stroke(width = 1.5.dp.toPx()))
+                                drawCircle(violet.copy(alpha = 0.28f), radius = r * 0.78f, style = Stroke(width = 2.dp.toPx()))
+                                drawCircle(
+                                    brush = Brush.radialGradient(listOf(Color(0xFFB8FCFF), Color(0xFF28BBD8), Color(0xFF263C8C), Color(0xFF111B39))),
+                                    radius = r * 0.64f,
+                                    center = c
+                                )
+                                drawCircle(Color.White.copy(alpha = 0.65f), radius = r * 0.10f, center = c.copy(x = c.x - r * 0.20f, y = c.y - r * 0.22f))
+                            }
+                            Text(if (busy) "PROCESANDO" else "A TU SERVICIO", color = cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
+                            Text("Tu asistente inteligente", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Conectado al cerebro de JARVIS 3.0", color = muted, fontSize = 10.sp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("CONVERSACIÓN", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                        Spacer(Modifier.weight(1f))
+                        if (messages.isNotEmpty()) {
+                            TextButton(onClick = { showClearHistoryDialog = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                Text("BORRAR", color = muted, fontSize = 10.sp)
+                            }
+                        }
                     }
                     if (showClearHistoryDialog) {
                         AlertDialog(
@@ -148,73 +196,130 @@ class MainActivity : ComponentActivity() {
                                     status = "Conversación borrada."
                                 }) { Text("Borrar") }
                             },
-                            dismissButton = {
-                                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancelar") }
-                            }
+                            dismissButton = { TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancelar") } }
                         )
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        contentPadding = PaddingValues(vertical = 5.dp)
+                    ) {
+                        if (messages.isEmpty()) {
+                            item {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
+                                    Text("Inicia una conversación con Jarvis…", color = muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
                         items(messages) { message ->
-                            Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text(if (message.role == "user") "TÚ" else "OPENJARVIS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(message.content)
+                            val userMessage = message.role == "user"
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (userMessage) Arrangement.End else Arrangement.Start) {
+                                Card(
+                                    Modifier.fillMaxWidth(0.88f),
+                                    shape = RoundedCornerShape(if (userMessage) 20.dp else 20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = if (userMessage) Color(0xFF173B58) else Color(0xFF151F33)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (userMessage) cyan.copy(alpha = 0.24f) else violet.copy(alpha = 0.20f))
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(if (userMessage) "TÚ" else "JARVIS", color = if (userMessage) cyan else Color(0xFFB9A8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(message.content, color = Color(0xFFEAF4FF), fontSize = 14.sp)
+                                    }
                                 }
                             }
                         }
                     }
-                    OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), label = { Text("Escribe tu mensaje") })
-                    OutlinedButton(
-                        onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Activar control del teléfono") }
-                    Text("El modo manos libres mantiene el micrófono activo mientras esté encendido. Requiere permisos, puede usar internet y consume batería.", style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = prompt, onValueChange = { prompt = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Escribe un mensaje para Jarvis…", color = muted) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = cyan, unfocusedBorderColor = Color(0xFF30435D),
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            cursorColor = cyan, focusedContainerColor = Color(0xFF101B2D),
+                            unfocusedContainerColor = Color(0xFF101B2D)
+                        ),
+                        maxLines = 3
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val text = prompt.trim()
+                                if (text.isNotEmpty() && !busy) {
+                                    val localResult = executePhoneCommand(text)
+                                    if (localResult != null) {
+                                        appendMessage(messages, "user", text)
+                                        appendMessage(messages, "assistant", localResult)
+                                        prompt = ""
+                                        tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-device-action")
+                                    } else {
+                                        appendMessage(messages, "user", text); prompt = ""; busy = true
+                                        status = "Consultando el cerebro de JARVIS 3.0…"
+                                        val context = buildContext(messages.toList().dropLast(1))
+                                        sendMessage(text, context) { answer, error ->
+                                            busy = false
+                                            if (answer != null) {
+                                                appendMessage(messages, "assistant", answer)
+                                                status = "Conectado al cerebro de JARVIS 3.0."
+                                                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-reply")
+                                            } else status = error ?: "No se pudo conectar con JARVIS 3.0."
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f).height(50.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = Color(0xFF04111B))
+                        ) { Text(if (busy) "PROCESANDO…" else "ENVIAR  ➤", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        OutlinedButton(
+                            onClick = {
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech(speechLauncher)
+                                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.height(50.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = 0.65f))
+                        ) { Text("🎙", fontSize = 18.sp) }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OutlinedButton(
+                            onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(13.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) { Text("CONTROL", fontSize = 9.sp, maxLines = 1) }
                         OutlinedButton(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                        handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
-                                    }
+                                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    else status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono."
                                 } else handsFreeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Iniciar manos libres") }
+                            modifier = Modifier.weight(1.25f),
+                            shape = RoundedCornerShape(13.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = 0.5f)),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) { Text("▶ MANOS LIBRES", fontSize = 9.sp, maxLines = 1) }
                         OutlinedButton(
-                            onClick = {
-                                stopService(Intent(this@MainActivity, HandsFreeService::class.java))
-                                status = "Modo manos libres detenido."
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Detener") }
+                            onClick = { stopService(Intent(this@MainActivity, HandsFreeService::class.java)); status = "Modo manos libres detenido." },
+                            modifier = Modifier.weight(0.8f),
+                            shape = RoundedCornerShape(13.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) { Text("DETENER", fontSize = 9.sp, maxLines = 1) }
                     }
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Permitir notificaciones y recordatorios")
+                        TextButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Permitir notificaciones y recordatorios", color = muted, fontSize = 10.sp)
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech(speechLauncher)
-                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }, modifier = Modifier.weight(1f)) { Text("Hablar") }
-                        Button(onClick = {
-                            val text = prompt.trim()
-                            if (text.isNotEmpty() && !busy) {
-                                val localResult = executePhoneCommand(text)
-                                if (localResult != null) {
-                                    appendMessage(messages, "user", text)
-                                    appendMessage(messages, "assistant", localResult)
-                                    prompt = ""
-                                    tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-device-action")
-                                } else {
-                                appendMessage(messages, "user", text); prompt = ""; busy = true
-                                status = "Consultando el cerebro de JARVIS 3.0…"
-                                val context = buildContext(messages.toList().dropLast(1))
-                                sendMessage(text, context) { answer, error ->
+                    Text("MICRÓFONO Y RECORDATORIOS REQUIEREN PERMISOS", Modifier.align(Alignment.CenterHorizontally).padding(top = 5.dp), color = Color(0xFF60738D), fontSize = 8.sp, letterSpacing = 0.8.sp)
+                }
+            }
+        }
+    }
+            sendMessage(text, context) { answer, error ->
                                     busy = false
                                     if (answer != null) {
                                         appendMessage(messages, "assistant", answer)
