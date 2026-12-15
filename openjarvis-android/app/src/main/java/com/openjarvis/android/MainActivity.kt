@@ -417,7 +417,7 @@ class MainActivity : ComponentActivity() {
             return "El recordatorio debe ser de hasta 30 días. Prueba: recuérdame tomar agua en 20 minutos."
         }
 
-        // Acciones nativas: Android conserva la confirmación y el control del usuario.
+        // Alarmas nativas: se solicitan directamente a la aplicación Reloj, sin abrir su interfaz.
         if (q.contains("alarma") || q.contains("despiértame") || q.contains("despiertame")) {
             val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la mañana|de la tarde|de la noche)?").find(q)
             if (match != null) {
