@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.view.KeyEvent
 import android.provider.AlarmClock
 import android.Manifest
 import android.content.pm.PackageManager
@@ -325,6 +326,32 @@ class HandsFreeService : Service() {
             return "De acuerdo. Voy a detener el modo manos libres."
         }
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+
+        // Controla la sesión multimedia activa del teléfono (si una app ya está reproduciendo).
+        val mediaKey = when {
+            q.contains("siguiente canción") || q.contains("siguiente pista") || q == "siguiente" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            q.contains("canción anterior") || q.contains("pista anterior") || q == "anterior" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            q.contains("pausa la música") || q == "pausa" || q == "pausar música" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+            q.contains("reanuda la música") || q == "reanudar música" || q == "continúa la música" || q == "continuar música" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            q == "reproducir" || q == "reproduce música" || q == "reanuda" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            else -> null
+        }
+        if (mediaKey != null) {
+            return try {
+                val down = KeyEvent(KeyEvent.ACTION_DOWN, mediaKey)
+                val up = KeyEvent(KeyEvent.ACTION_UP, mediaKey)
+                audio.dispatchMediaKeyEvent(down)
+                audio.dispatchMediaKeyEvent(up)
+                when (mediaKey) {
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> "He solicitado la siguiente canción."
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "He solicitado la canción anterior."
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> "He enviado la orden de pausa."
+                    else -> "He enviado la orden de reproducción."
+                }
+            } catch (_: Exception) {
+                "No pude controlar la reproducción multimedia del teléfono."
+            }
+        }
 
         // Recordatorios por voz: "recuérdame llamar en 20 minutos".
         val reminderMatch = Regex("(?:recuérdame|recordarme|avísame)\\s+(.+?)\\s+(?:dentro\\s+de|en)\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
