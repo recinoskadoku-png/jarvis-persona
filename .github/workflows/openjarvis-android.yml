@@ -32,17 +32,6 @@ jobs:
             echo "::error::Falta el secreto SUPABASE_PUBLISHABLE_KEY. No se generará una APK sin conexión al cerebro en la nube."
             exit 1
           fi
-      - name: Download offline Spanish speech recognition and VAD
-        working-directory: openjarvis-android/app/src/main
-        run: |
-          mkdir -p assets
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2" | tar -xj -C assets
-          rm -f assets/sherpa-onnx-whisper-tiny/tiny-encoder.onnx assets/sherpa-onnx-whisper-tiny/tiny-decoder.onnx
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx" -o assets/silero_vad.onnx
-          test -s assets/sherpa-onnx-whisper-tiny/tiny-encoder.int8.onnx
-          test -s assets/sherpa-onnx-whisper-tiny/tiny-decoder.int8.onnx
-          test -s assets/sherpa-onnx-whisper-tiny/tiny-tokens.txt
-          test -s assets/silero_vad.onnx
       - name: Build debug APK
         working-directory: openjarvis-android
         run: gradle assembleDebug
