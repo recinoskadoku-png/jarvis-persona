@@ -206,12 +206,21 @@ class HandsFreeService : Service() {
 
     private fun processPhrase(phrase: String) {
         val normalized = phrase.lowercase(Locale("es", "SV")).trim()
+        val wakeNormalized = java.text.Normalizer.normalize(normalized, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
         if (!armed) {
-            if (!Regex("^jarvis\\b").containsMatchIn(normalized)) {
-                return
-            }
+            // Whisper tiny puede transcribir el nombre como "yarvis", "javis" o "jarvi".
+            // Solo aceptamos esas variantes al principio para evitar activaciones accidentales.
+            val wakeMatch = Regex("^(?:oye |hey |hola )?(jarvis|yarvis|javis|jarvi|yarvi)\\b").find(wakeNormalized)
+            android.util.Log.d("OpenJarvisASR", "Frase reconocida: $normalized; palabra de activacion: ${wakeMatch?.value ?: "no detectada"}")
+            if (wakeMatch == null) return
+
             armed = true
-            val command = normalized.replaceFirst(Regex("^jarvis[,.! ]*"), "").trim()
+            val command = wakeNormalized.substring(wakeMatch.range.last + 1).trim()
             if (command.isBlank()) {
                 speak("Te escucho.")
                 return
@@ -219,6 +228,8 @@ class HandsFreeService : Service() {
             handleCommand(command)
             return
         }
+
+        android.util.Log.d("OpenJarvisASR", "Comando reconocido: $normalized")
         handleCommand(normalized)
     }
 
