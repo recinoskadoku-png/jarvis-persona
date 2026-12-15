@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p assets
           curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_MX-claude-high.tar.bz2" | tar -xj -C assets
-          rm -rf assets/vits-piper-es_MX-claude-high/espeak-ng-data
+          test -d assets/vits-piper-es_MX-claude-high/espeak-ng-data
           test -s assets/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx
           test -s assets/vits-piper-es_MX-claude-high/tokens.txt
       - name: Download offline Spanish speech recognition and VAD
