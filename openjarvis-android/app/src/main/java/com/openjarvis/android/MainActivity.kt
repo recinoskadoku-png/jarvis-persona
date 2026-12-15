@@ -107,15 +107,15 @@ class MainActivity : ComponentActivity() {
                     appendMessage(messages, "user", spoken)
                     prompt = ""
                     busy = true
-                    status = "Consultando el cerebro de JARVIS 3.0…"
+                    status = "Consultando la IA en línea…"
                     val context = buildContext(messages.toList().dropLast(1))
                     sendMessage(spoken, context) { answer, error ->
                         busy = false
                         if (answer != null) {
                             appendMessage(messages, "assistant", answer)
-                            status = "Conectado al cerebro de JARVIS 3.0."
+                            status = "IA en línea conectada."
                             JarvisVoice.speak(applicationContext, answer)
-                        } else status = error ?: "No se pudo conectar con JARVIS 3.0."
+                        } else status = error ?: "No se pudo conectar con la IA en línea."
                     }
                 }
             }
@@ -273,15 +273,15 @@ class MainActivity : ComponentActivity() {
                                         JarvisVoice.speak(applicationContext, localResult)
                                     } else {
                                         appendMessage(messages, "user", text); prompt = ""; busy = true
-                                        status = "Consultando el cerebro de JARVIS 3.0…"
+                                        status = "Consultando la IA en línea…"
                                         val context = buildContext(messages.toList().dropLast(1))
                                         sendMessage(text, context) { answer, error ->
                                             busy = false
                                             if (answer != null) {
                                                 appendMessage(messages, "assistant", answer)
-                                                status = "Conectado al cerebro de JARVIS 3.0."
+                                                status = "IA en línea conectada."
                                                 JarvisVoice.speak(applicationContext, answer)
-                                            } else status = error ?: "No se pudo conectar con JARVIS 3.0."
+                                            } else status = error ?: "No se pudo conectar con la IA en línea."
                                         }
                                     }
                                 }
@@ -627,10 +627,10 @@ class MainActivity : ComponentActivity() {
                         } else {
                             if (!response.isSuccessful) {
                                 throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() }
-                                    ?: "Error HTTP ${response.code} al consultar JARVIS 3.0.")
+                                    ?: "Error HTTP ${response.code} al consultar la IA en línea.")
                             }
                             val answer = json?.optString("reply").orEmpty()
-                            if (answer.isBlank()) throw IllegalStateException("El cerebro de JARVIS 3.0 devolvió una respuesta vacía.")
+                            if (answer.isBlank()) throw IllegalStateException("La IA en línea devolvió una respuesta vacía.")
                             runOnUiThread { done(answer, null) }
                         }
                     }
