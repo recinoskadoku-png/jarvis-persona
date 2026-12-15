@@ -394,6 +394,26 @@ class MainActivity : ComponentActivity() {
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
 
+        // WhatsApp abre un borrador dirigido al número; el usuario revisa y pulsa Enviar.
+        val whatsappMessage = Regex(
+            "^(?:envía|envia|manda|mandar)\\s+(?:(?:un\\s+)?mensaje\\s+)?(?:por\\s+)?whatsapp\\s+a\\s+([+0-9][0-9\\s().-]{7,20})\\s+(?:diciendo|que\\s+diga|con\\s+el\\s+mensaje|el\\s+mensaje)\\s+(.+)$"
+        ).find(q)
+        if (whatsappMessage != null) {
+            val digits = whatsappMessage.groupValues[1].filter { it.isDigit() }
+            val messageText = whatsappMessage.groupValues[2].trim()
+            if (digits.length !in 8..15 || messageText.isBlank()) {
+                return "Indica el número completo con código de país y el texto. Ejemplo: envía un mensaje por WhatsApp a +503XXXXXXXX diciendo hola."
+            }
+            return try {
+                val uri = android.net.Uri.parse("https://wa.me/$digits").buildUpon()
+                    .appendQueryParameter("text", messageText).build()
+                startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Abrí WhatsApp con el mensaje preparado. Revísalo y pulsa Enviar para mandarlo."
+            } catch (_: Exception) {
+                "No pude abrir WhatsApp para preparar el mensaje."
+            }
+        }
+
         val reminderMatch = Regex("recuérdame\\s+(.+?)\\s+(?:dentro\\s+de|en)\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
         if (reminderMatch != null) {
             val reminderText = reminderMatch.groupValues[1].trim().replaceFirstChar { it.uppercase(Locale("es", "SV")) }
