@@ -39,8 +39,7 @@ object JarvisVoice {
         worker.execute {
             try {
                 val tts = engine ?: createEngine(context.applicationContext).also { engine = it }
-                val language = tts.lang().ifBlank { "es" }
-                val phonemes = piperPhonemizeText(text, language)
+                val phonemes = piperPhonemizeText(text, "es")
                     ?: throw IllegalStateException("No se pudo preparar la pronunciación en español.")
                 val phonemeCodes = try {
                     Array(phonemes.numSentences) { index -> phonemes.getPhonemes(index) }
