@@ -52,6 +52,8 @@ class HandsFreeService : Service() {
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var audioRunning = false
     private var restartListening: Runnable? = null
+    private var speechFeedbackRestore: Runnable? = null
+    private var savedFeedbackVolumes: Map<Int, Int>? = null
     @Volatile private var cachedToken: String? = null
     @Volatile private var stopAfterSpeech = false
     @Volatile private var speaking = false
@@ -130,12 +132,49 @@ class HandsFreeService : Service() {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
-            speechRecognizer?.startListening(request)
+            startListeningQuietly(request)
         } catch (error: Exception) {
             android.util.Log.e("OpenJarvisASR", "No se pudo iniciar el reconocimiento Android", error)
             updateNotification("No se pudo iniciar el reconocimiento de voz. Comprueba el servicio de voz del teléfono.")
             scheduleListeningRestart(1500L)
         }
+    }
+
+    /**
+     * Some Android 15 speech providers play a system beep every time listening restarts.
+     * Temporarily silence only system/notification feedback while the recognizer starts,
+     * then restore the user's exact volume levels. Ringtone and media volumes are untouched.
+     */
+    private fun startListeningQuietly(request: Intent) {
+        restoreSpeechFeedback()
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val streams = listOf(AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION)
+        savedFeedbackVolumes = streams.associateWith { audio.getStreamVolume(it) }
+        streams.forEach { stream ->
+            runCatching {
+                audio.setStreamVolume(stream, 0, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE)
+            }
+        }
+        handler.postDelayed({
+            if (audioRunning && !isStopped && !speaking && !processingCommand) {
+                runCatching { speechRecognizer?.startListening(request) }
+                    .onFailure { android.util.Log.e("OpenJarvisASR", "No se pudo iniciar la escucha silenciosa", it) }
+            }
+        }, 300L)
+        val restore = Runnable { restoreSpeechFeedback() }
+        speechFeedbackRestore = restore
+        handler.postDelayed(restore, 900L)
+    }
+
+    private fun restoreSpeechFeedback() {
+        speechFeedbackRestore?.let(handler::removeCallbacks)
+        speechFeedbackRestore = null
+        val saved = savedFeedbackVolumes ?: return
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        saved.forEach { (stream, volume) ->
+            runCatching { audio.setStreamVolume(stream, volume, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE) }
+        }
+        savedFeedbackVolumes = null
     }
 
     private fun scheduleListeningRestart(delayMs: Long) {
@@ -152,6 +191,7 @@ class HandsFreeService : Service() {
     }
 
     private fun stopAndroidListening() {
+        restoreSpeechFeedback()
         restartListening?.let(handler::removeCallbacks)
         restartListening = null
         runCatching { speechRecognizer?.cancel() }
