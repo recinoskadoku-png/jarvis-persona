@@ -70,6 +70,7 @@ class HandsFreeService : Service() {
         super.onCreate()
         createNotificationChannel()
         loadConversationContext()
+        JarvisVoice.preload(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,8 +100,8 @@ class HandsFreeService : Service() {
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = "silero_vad.onnx",
                     threshold = 0.5f,
-                    minSilenceDuration = 0.45f,
-                    minSpeechDuration = 0.25f,
+                    minSilenceDuration = 0.32f,
+                    minSpeechDuration = 0.18f,
                     windowSize = 512,
                     maxSpeechDuration = 12.0f
                 ),
@@ -122,7 +123,7 @@ class HandsFreeService : Service() {
                 ),
                 tokens = "$whisperDir/tiny-tokens.txt",
                 modelType = "whisper",
-                numThreads = 2,
+                numThreads = 4,
                 provider = "cpu"
             )
             val asr = OfflineRecognizer(
