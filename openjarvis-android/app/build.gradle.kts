@@ -11,8 +11,8 @@ android {
         applicationId = "com.openjarvis.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.5.5"
+        versionCode = 13
+        versionName = "1.6.0"
         buildConfigField("String", "SUPABASE_URL", "\"https://gpcgaxjatyexfovpverj.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: ""}\"")
     }
@@ -34,5 +34,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
