@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
     private fun OpenJarvisScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        var status by remember { mutableStateOf("Conectando con el cerebro de JARVIS 3.0…") }
+        var status by remember { mutableStateOf("Preparando OpenJarvis…") }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         val messages = remember { mutableStateListOf<ChatMessage>().apply { addAll(loadMessages()) } }
         val pulseTransition = rememberInfiniteTransition(label = "jarvis-pulse")
@@ -155,12 +155,12 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("OPENJARVIS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
-                            Text("PERSONAL AI  •  SYSTEM ONLINE", color = cyan, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                            Text("ASISTENTE PERSONAL  •  VOZ LOCAL", color = cyan, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.clip(CircleShape).background(Color(0xFF123344)).border(1.dp, cyan.copy(alpha = 0.55f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (busy) violet else Color(0xFF57F6B2)))
-                                Text(if (busy) "THINKING" else "ONLINE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(if (busy) "THINKING" else "READY", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Text(if (busy) "PROCESANDO" else "A TU SERVICIO", color = cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
                             Text("Tu asistente inteligente", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Conectado al cerebro de JARVIS 3.0", color = muted, fontSize = 10.sp)
+                            Text("La IA en la nube requiere conexión a internet", color = muted, fontSize = 10.sp)
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
