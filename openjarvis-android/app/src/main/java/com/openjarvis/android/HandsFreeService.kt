@@ -63,6 +63,7 @@ class HandsFreeService : Service() {
     @Volatile private var cachedToken: String? = null
     @Volatile private var stopAfterSpeech = false
     @Volatile private var speaking = false
+    @Volatile private var processingCommand = false
     private var armed = false
     private val conversationContext = mutableListOf<Pair<String, String>>()
 
@@ -223,6 +224,7 @@ class HandsFreeService : Service() {
     }
 
     private fun processPhrase(phrase: String) {
+        if (processingCommand || speaking || isStopped) return
         val normalized = phrase.lowercase(Locale("es", "SV")).trim()
         val wakeNormalized = java.text.Normalizer.normalize(normalized, java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
@@ -252,6 +254,8 @@ class HandsFreeService : Service() {
     }
 
     private fun handleCommand(command: String) {
+        if (processingCommand || isStopped) return
+        processingCommand = true
         val local = runLocalCommand(command)
         if (local != null) {
             saveVoiceExchange(command, local)
@@ -506,9 +510,13 @@ class HandsFreeService : Service() {
     }
 
     private fun speak(message: String) {
-        if (message.isBlank()) return
+        if (message.isBlank()) {
+            processingCommand = false
+            return
+        }
         // Keep AudioRecord open; the capture loop discards frames while JARVIS speaks.
         speaking = true
+        processingCommand = true
         JarvisVoice.speak(
             applicationContext,
             message,
@@ -519,6 +527,7 @@ class HandsFreeService : Service() {
             onComplete = {
                 handler.post {
                     speaking = false
+                    processingCommand = false
                     if (stopAfterSpeech) stopSession()
                     else if (audioRunning) updateNotification("Micrófono conectado. Di «Jarvis» para continuar.")
                 }
@@ -527,6 +536,7 @@ class HandsFreeService : Service() {
                 android.util.Log.e("OpenJarvisVoice", "Falló la voz sin conexión: $detail")
                 handler.post {
                     speaking = false
+                    processingCommand = false
                     updateNotification("No se pudo reproducir la voz local: $detail")
                     if (stopAfterSpeech) stopSession()
                 }
