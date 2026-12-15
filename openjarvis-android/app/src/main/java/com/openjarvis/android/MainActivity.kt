@@ -57,7 +57,31 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 
-private data class ChatMessage(val role: S    @Composable
+private data class ChatMessage(val role: String, val content: String)
+
+class MainActivity : ComponentActivity() {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(100, TimeUnit.SECONDS)
+        .build()
+    private val executor = Executors.newSingleThreadExecutor()
+    private var tts: TextToSpeech? = null
+    @Volatile private var cachedToken: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("es", "SV")
+                tts?.setSpeechRate(0.95f)
+            }
+        }
+        setContent { OpenJarvisScreen() }
+    }
+
+    @Composable
     private fun OpenJarvisScreen() {
         var prompt by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
@@ -319,23 +343,6 @@ private data class ChatMessage(val role: S    @Composable
             }
         }
     }
-            sendMessage(text, context) { answer, error ->
-                                    busy = false
-                                    if (answer != null) {
-                                        appendMessage(messages, "assistant", answer)
-                                        status = "Conectado al cerebro de JARVIS 3.0."
-                                        tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-reply")
-                                    } else status = error ?: "No se pudo conectar con JARVIS 3.0."
-                                }
-                            }
-                            }
-                        }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Pensando…" else "Enviar") }
-                    }
-                }
-            }
-        }
-    }
-
     private fun startHandsFreeSession(): Boolean {
         return try {
             val intent = Intent(this, HandsFreeService::class.java)
