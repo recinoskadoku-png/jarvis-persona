@@ -66,7 +66,8 @@ object JarvisVoice {
                         phonemeCodepoints = phonemeCodes
                     )
                 )
-                if (generation.get() != requestGeneration || audio.samples.isEmpty()) {
+                if (generation.get() != requestGeneration) return@execute
+                if (audio.samples.isEmpty()) {
                     onComplete()
                     return@execute
                 }
