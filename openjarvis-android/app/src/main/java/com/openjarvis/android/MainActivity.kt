@@ -392,17 +392,16 @@ class MainActivity : ComponentActivity() {
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
 
-        val reminderMatch = Regex("recuérdame\\s+(.+?)\\s+en\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
+        val reminderMatch = Regex("recuérdame\\s+(.+?)\\s+(?:dentro\\s+de|en)\\s+(\\d+)\\s*(segundos?|minutos?|horas?)").find(q)
         if (reminderMatch != null) {
             val reminderText = reminderMatch.groupValues[1].trim().replaceFirstChar { it.uppercase(Locale("es", "SV")) }
             val amount = reminderMatch.groupValues[2].toLongOrNull() ?: 0L
             val unit = reminderMatch.groupValues[3]
-            val delayMinutes = when { unit.startsWith("hora") -> amount * 60; unit.startsWith("minuto") -> amount; else -> (amount + 59) / 60 }
-            if (reminderText.isNotBlank() && delayMinutes in 1..43200) {
+            val maxAmount = when { unit.startsWith("hora") -> 720L; unit.startsWith("minuto") -> 43200L; else -> 2592000L }
+            if (reminderText.isNotBlank() && amount in 1..maxAmount) {
                 val data = Data.Builder().putString(ReminderWorker.KEY_TITLE, reminderText).build()
-                val delay = if (unit.startsWith("segundo")) amount else delayMinutes
-                val delayUnit = if (unit.startsWith("segundo")) TimeUnit.SECONDS else TimeUnit.MINUTES
-                val request = OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, delayUnit).setInputData(data).build()
+                val delayUnit = when { unit.startsWith("hora") -> TimeUnit.HOURS; unit.startsWith("minuto") -> TimeUnit.MINUTES; else -> TimeUnit.SECONDS }
+                val request = OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(amount, delayUnit).setInputData(data).build()
                 WorkManager.getInstance(this).enqueueUniqueWork("openjarvis-reminder-${UUID.randomUUID()}", androidx.work.ExistingWorkPolicy.KEEP, request)
                 return if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) "He programado el recordatorio, pero debes permitir las notificaciones de OpenJarvis para recibirlo." else "Listo. Te recordaré: $reminderText."
             }
