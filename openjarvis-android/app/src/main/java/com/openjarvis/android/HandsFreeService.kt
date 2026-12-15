@@ -107,9 +107,9 @@ class HandsFreeService : Service() {
             val vadConfig = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = "silero_vad.onnx",
-                    threshold = 0.5f,
-                    minSilenceDuration = 0.32f,
-                    minSpeechDuration = 0.18f,
+                    threshold = 0.35f,
+                    minSilenceDuration = 0.45f,
+                    minSpeechDuration = 0.12f,
                     windowSize = 512,
                     maxSpeechDuration = 12.0f
                 ),
@@ -242,9 +242,12 @@ class HandsFreeService : Service() {
         if (!armed) {
             // Whisper tiny puede transcribir el nombre como "yarvis", "javis" o "jarvi".
             // Solo aceptamos esas variantes al principio para evitar activaciones accidentales.
-            val wakeMatch = Regex("^(?:oye |hey |hola )?(jarvis|yarvis|javis|jarvi|yarvi)\\b").find(wakeNormalized)
+            val wakeMatch = Regex("\\b(jarvis|yarvis|javis|jarvi|yarvi|jervis|harvis|jarbiz)\\b").find(wakeNormalized)
             android.util.Log.d("OpenJarvisASR", "Frase reconocida: $normalized; palabra de activacion: ${wakeMatch?.value ?: "no detectada"}")
-            if (wakeMatch == null) return
+            if (wakeMatch == null) {
+                updateNotification("He oído: ${normalized.take(70)}. Di «Jarvis» para activar.")
+                return
+            }
 
             armed = true
             val command = wakeNormalized.substring(wakeMatch.range.last + 1).trim()
