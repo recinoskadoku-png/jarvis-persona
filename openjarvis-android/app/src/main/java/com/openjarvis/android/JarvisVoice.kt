@@ -90,28 +90,45 @@ object JarvisVoice {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(minBuffer)
                     .build()
-                currentTrack = player
-                runCatching { player.playbackRate = (audio.sampleRate * 0.93f).toInt() }
-                onStarted()
-                player.play()
-                var offset = 0
-                while (offset < audio.samples.size && !stopRequested) {
-                    val written = player.write(
-                        audio.samples,
-                        offset,
-                        audio.samples.size - offset,
-                        AudioTrack.WRITE_BLOCKING
-                    )
-                    if (written < 0) throw IllegalStateException("No se pudo reproducir la voz de JARVIS.")
-                    if (written == 0) break
-                    offset += written
+                check(player.state == AudioTrack.STATE_INITIALIZED) {
+                    "Android no pudo inicializar la salida de audio de JARVIS."
                 }
-                runCatching { player.stop() }
-                player.release()
-                currentTrack = null
+                currentTrack = player
+                try {
+                    runCatching { player.playbackRate = (audio.sampleRate * 0.93f).toInt() }
+                    player.play()
+                    check(player.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        "Android no pudo iniciar la reproducción de la voz de JARVIS."
+                    }
+                    onStarted()
+                    var offset = 0
+                    while (offset < audio.samples.size && !stopRequested) {
+                        val written = player.write(
+                            audio.samples,
+                            offset,
+                            audio.samples.size - offset,
+                            AudioTrack.WRITE_BLOCKING
+                        )
+                        if (written < 0) throw IllegalStateException("Android rechazó el audio de JARVIS ($written).")
+                        if (written == 0) throw IllegalStateException("La reproducción de JARVIS se quedó sin avance.")
+                        offset += written
+                    }
+                    if (!stopRequested && offset < audio.samples.size) {
+                        throw IllegalStateException("La reproducción de JARVIS terminó antes de tiempo.")
+                    }
+                } finally {
+                    runCatching { if (player.playState == AudioTrack.PLAYSTATE_PLAYING) player.stop() }
+                    player.release()
+                    if (currentTrack === player) currentTrack = null
+                }
                 onComplete()
             } catch (error: Exception) {
-                currentTrack?.let { runCatching { it.release() } }
+                currentTrack?.let { track ->
+                    runCatching { track.pause() }
+                    runCatching { track.flush() }
+                    runCatching { track.stop() }
+                    runCatching { track.release() }
+                }
                 currentTrack = null
                 onError(error.message ?: "No se pudo generar la voz de JARVIS.")
             }
