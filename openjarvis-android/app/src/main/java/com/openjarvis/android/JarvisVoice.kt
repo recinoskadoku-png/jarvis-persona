@@ -1,0 +1,136 @@
+package com.openjarvis.android
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
+import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
+import com.k2fsa.sherpa.onnx.GenerationConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import java.util.concurrent.Executors
+
+/**
+ * Original offline JARVIS voice. The Spanish model is bundled in app assets by CI.
+ * Speech generation and playback happen off the UI thread.
+ */
+object JarvisVoice {
+    private const val MODEL_DIR = "vits-piper-es_MX-ald-medium"
+    private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var engine: OfflineTts? = null
+    @Volatile private var currentTrack: AudioTrack? = null
+    @Volatile private var stopRequested = false
+
+    fun speak(
+        context: Context,
+        text: String,
+        onStarted: () -> Unit = {},
+        onComplete: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (text.isBlank()) {
+            onComplete()
+            return
+        }
+        stopRequested = false
+        worker.execute {
+            try {
+                val tts = engine ?: createEngine(context.applicationContext).also { engine = it }
+                val language = tts.lang().ifBlank { "es" }
+                val phonemes = piperPhonemizeText(text, language)
+                    ?: throw IllegalStateException("No se pudo preparar la pronunciación en español.")
+                val phonemeCodes = try {
+                    Array(phonemes.numSentences) { index -> phonemes.getPhonemes(index) }
+                } finally {
+                    phonemes.close()
+                }
+                val audio = tts.generateWithConfig(
+                    text = "",
+                    config = GenerationConfig(
+                        sid = 0,
+                        speed = 0.94f,
+                        phonemeCodepoints = phonemeCodes
+                    )
+                )
+                if (stopRequested || audio.samples.isEmpty()) {
+                    onComplete()
+                    return@execute
+                }
+                val minBuffer = AudioTrack.getMinBufferSize(
+                    audio.sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_FLOAT
+                ).coerceAtLeast(4096)
+                val player = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setSampleRate(audio.sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(minBuffer)
+                    .build()
+                currentTrack = player
+                onStarted()
+                player.play()
+                var offset = 0
+                while (offset < audio.samples.size && !stopRequested) {
+                    val written = player.write(
+                        audio.samples,
+                        offset,
+                        audio.samples.size - offset,
+                        AudioTrack.WRITE_BLOCKING
+                    )
+                    if (written < 0) throw IllegalStateException("No se pudo reproducir la voz de JARVIS.")
+                    if (written == 0) break
+                    offset += written
+                }
+                runCatching { player.stop() }
+                player.release()
+                currentTrack = null
+                onComplete()
+            } catch (error: Exception) {
+                currentTrack?.let { runCatching { it.release() } }
+                currentTrack = null
+                onError(error.message ?: "No se pudo generar la voz de JARVIS.")
+            }
+        }
+    }
+
+    fun stop() {
+        stopRequested = true
+        currentTrack?.let { track ->
+            runCatching { track.pause() }
+            runCatching { track.flush() }
+            runCatching { track.stop() }
+        }
+    }
+
+    private fun createEngine(context: Context): OfflineTts {
+        piperPhonemizeInitialize(context)
+        val config = OfflineTtsConfig(
+            model = OfflineTtsModelConfig(
+                vits = OfflineTtsVitsModelConfig(
+                    model = "$MODEL_DIR/es_MX-ald-medium.onnx",
+                    tokens = "$MODEL_DIR/tokens.txt"
+                ),
+                numThreads = 2,
+                debug = false,
+                provider = "cpu"
+            ),
+            maxNumSentences = 1
+        )
+        return OfflineTts(assetManager = context.assets, config = config)
+    }
+}
