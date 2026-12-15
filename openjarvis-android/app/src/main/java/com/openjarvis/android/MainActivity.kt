@@ -10,7 +10,6 @@ import android.provider.AlarmClock
 import android.os.Bundle
 import android.os.Build
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -67,17 +66,10 @@ class MainActivity : ComponentActivity() {
         .callTimeout(100, TimeUnit.SECONDS)
         .build()
     private val executor = Executors.newSingleThreadExecutor()
-    private var tts: TextToSpeech? = null
     @Volatile private var cachedToken: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("es", "SV")
-                tts?.setSpeechRate(0.95f)
-            }
-        }
         setContent { OpenJarvisScreen() }
     }
 
@@ -108,7 +100,7 @@ class MainActivity : ComponentActivity() {
                     appendMessage(messages, "user", spoken)
                     appendMessage(messages, "assistant", localResult)
                     prompt = ""
-                    tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-action")
+                    JarvisVoice.speak(applicationContext, localResult)
                 } else {
                     appendMessage(messages, "user", spoken)
                     prompt = ""
@@ -120,7 +112,7 @@ class MainActivity : ComponentActivity() {
                         if (answer != null) {
                             appendMessage(messages, "assistant", answer)
                             status = "Conectado al cerebro de JARVIS 3.0."
-                            tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-voice-reply")
+                            JarvisVoice.speak(applicationContext, answer)
                         } else status = error ?: "No se pudo conectar con JARVIS 3.0."
                     }
                 }
@@ -276,7 +268,7 @@ class MainActivity : ComponentActivity() {
                                         appendMessage(messages, "user", text)
                                         appendMessage(messages, "assistant", localResult)
                                         prompt = ""
-                                        tts?.speak(localResult, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-device-action")
+                                        JarvisVoice.speak(applicationContext, localResult)
                                     } else {
                                         appendMessage(messages, "user", text); prompt = ""; busy = true
                                         status = "Consultando el cerebro de JARVIS 3.0…"
@@ -286,7 +278,7 @@ class MainActivity : ComponentActivity() {
                                             if (answer != null) {
                                                 appendMessage(messages, "assistant", answer)
                                                 status = "Conectado al cerebro de JARVIS 3.0."
-                                                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-reply")
+                                                JarvisVoice.speak(applicationContext, answer)
                                             } else status = error ?: "No se pudo conectar con JARVIS 3.0."
                                         }
                                     }
@@ -611,7 +603,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        tts?.stop(); tts?.shutdown(); executor.shutdown()
+        executor.shutdown()
         super.onDestroy()
     }
 }
