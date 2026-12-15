@@ -22,8 +22,6 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -39,7 +37,7 @@ import java.util.concurrent.TimeUnit
  * Opt-in hands-free session. It must be started by the visible Activity after
  * the user grants microphone permission. Android displays a persistent notification.
  */
-class HandsFreeService : Service(), TextToSpeech.OnInitListener {
+class HandsFreeService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val http = OkHttpClient.Builder()
@@ -50,11 +48,8 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         .build()
 
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
     @Volatile private var cachedToken: String? = null
-    private var ttsReady = false
     private var stopAfterSpeech = false
-    private var pendingSpeech: String? = null
     private var listening = false
     @Volatile private var speaking = false
     private var armed = false
@@ -64,7 +59,6 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         super.onCreate()
         createNotificationChannel()
         loadConversationContext()
-        tts = TextToSpeech(this, this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -394,49 +388,28 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             listenAgain(300)
             return
         }
-        if (!ttsReady || tts == null) {
-            pendingSpeech = message
-            return
-        }
-        // Pausa la captura mientras habla para evitar que el reconocedor escuche su propia voz.
+        // Pausa el reconocedor durante la generación y reproducción para evitar eco.
         speaking = true
         listening = false
         handler.removeCallbacks(listenRunnable)
         try { recognizer?.cancel() } catch (_: Exception) { }
-        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "openjarvis-handsfree")
-        if (result == TextToSpeech.ERROR) {
-            speaking = false
-            listenAgain(900)
-        }
-    }
-
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            ttsReady = (tts?.setLanguage(Locale("es", "SV")) ?: TextToSpeech.LANG_NOT_SUPPORTED) >= TextToSpeech.LANG_AVAILABLE
-            tts?.setSpeechRate(0.95f)
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    speaking = true
+        JarvisVoice.speak(
+            applicationContext,
+            message,
+            onStarted = { speaking = true },
+            onComplete = {
+                handler.post {
+                    speaking = false
+                    if (stopAfterSpeech) stopSession() else listenAgain(250)
                 }
-                override fun onDone(utteranceId: String?) {
-                    handler.post {
-                        speaking = false
-                        if (stopAfterSpeech) stopSession() else listenAgain(250)
-                    }
+            },
+            onError = {
+                handler.post {
+                    speaking = false
+                    if (stopAfterSpeech) stopSession() else listenAgain(900)
                 }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    handler.post {
-                        speaking = false
-                        if (stopAfterSpeech) stopSession() else listenAgain(800)
-                    }
-                }
-            })
-            pendingSpeech?.let { message ->
-                pendingSpeech = null
-                speak(message)
             }
-        }
+        )
     }
 
     private fun listenAgain(delay: Long) {
@@ -519,7 +492,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
         recognizer = null
-        tts?.stop()
+        JarvisVoice.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -528,8 +501,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
         isStopped = true
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
-        tts?.stop()
-        tts?.shutdown()
+        JarvisVoice.stop()
         executor.shutdownNow()
         super.onDestroy()
     }
