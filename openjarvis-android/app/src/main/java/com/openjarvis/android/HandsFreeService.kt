@@ -620,8 +620,7 @@ class HandsFreeService : Service() {
     override fun onDestroy() {
         isStopped = true
         handler.removeCallbacksAndMessages(null)
-        audioRunning = false
-        try { audioRecord?.stop() } catch (_: Exception) {}
+        stopAndroidListening()
         JarvisVoice.stop()
         executor.shutdownNow()
         super.onDestroy()
