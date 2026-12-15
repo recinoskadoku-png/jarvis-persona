@@ -240,7 +240,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             return "Dime qué debo recordarte y en cuánto tiempo. Por ejemplo: recuérdame llamar en 20 minutos."
         }
 
-        // Alarmas nativas: Android muestra su pantalla para confirmar la programación.
+        // Envía la alarma directamente a la app Reloj, solicitando que no muestre la interfaz.
         if (q.contains("alarma") || q.contains("despiértame") || q.contains("despiertame")) {
             val match = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la mañana|de la tarde|de la noche)?").find(q)
             if (match != null) {
