@@ -94,11 +94,8 @@ class HandsFreeService : Service() {
         if (!audioRunning || isStopped || speaking || processingCommand) return
         try {
             if (speechRecognizer == null) {
-                speechRecognizer = if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-                ) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                else SpeechRecognizer.createSpeechRecognizer(this)
+                // Usa el proveedor de voz predeterminado del teléfono, igual que el dictado manual.
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
                 speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
