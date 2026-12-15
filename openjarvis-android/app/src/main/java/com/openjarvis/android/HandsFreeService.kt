@@ -258,7 +258,7 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         startActivity(alarm)
-                        return "Abriendo el reloj para confirmar tu alarma."
+                        return "He enviado la alarma al reloj del teléfono para programarla."
                     } catch (_: Exception) {
                         return "No pude abrir la aplicación de reloj para programar la alarma."
                     }
