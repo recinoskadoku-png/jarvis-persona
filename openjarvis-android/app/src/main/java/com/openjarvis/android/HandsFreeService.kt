@@ -170,8 +170,8 @@ class HandsFreeService : Service() {
             .trim()
 
         if (!armed) {
-            // Whisper tiny puede transcribir el nombre como "yarvis", "javis" o "jarvi".
-            // Solo aceptamos esas variantes al principio para evitar activaciones accidentales.
+            // El servicio de voz puede variar ligeramente la pronunciación de «Jarvis».
+            // Aceptamos variantes comunes solo al inicio para evitar activaciones accidentales.
             val wakeMatch = Regex("\\b(jarvis|yarvis|javis|jarvi|yarvi|jervis|harvis|jarbiz)\\b").find(wakeNormalized)
             android.util.Log.d("OpenJarvisASR", "Frase reconocida: $normalized; palabra de activacion: ${wakeMatch?.value ?: "no detectada"}")
             if (wakeMatch == null) {
