@@ -422,6 +422,17 @@ class HandsFreeService : Service() {
             return "No encuentro esa aplicación instalada o Android no permitió abrirla."
         }
         val service = PhoneControlService.instance
+        val direction = when {
+            q.contains("desliza hacia arriba") || q == "desliza arriba" || q == "desliza arriba la pantalla" -> "up"
+            q.contains("desliza hacia abajo") || q == "desliza abajo" || q == "desliza abajo la pantalla" -> "down"
+            q.contains("desliza a la izquierda") || q == "desliza izquierda" -> "left"
+            q.contains("desliza a la derecha") || q == "desliza derecha" -> "right"
+            else -> null
+        }
+        if (direction != null) {
+            if (service == null) return "Activa el control de accesibilidad de OpenJarvis para realizar gestos."
+            return if (service.swipe(direction)) "Gesto realizado." else "Android no permitió realizar el gesto."
+        }
         val action = when {
             q == "atrás" || q == "regresar" || q.contains("volver atrás") -> "back"
             q == "inicio" || q.contains("ir al inicio") -> "home"
