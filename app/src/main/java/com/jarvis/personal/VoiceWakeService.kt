@@ -720,36 +720,52 @@ class VoiceWakeService : Service(), RecognitionListener {
 
     private fun setAlarm(command: String) {
         val normalized = normalize(command)
-        val match = Regex("(?:a las|para las|alarma las)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
-        if (match == null) {
-            say("Dime la hora. Por ejemplo: Jarvis, levántame a las 6 de la mañana.")
-            return
-        }
-        var hour = match.groupValues[1].toIntOrNull() ?: -1
-        val minute = match.groupValues[2].toIntOrNull() ?: 0
-        val period = match.groupValues[3]
-        if (period == "pm" || period == "de la tarde" || period == "de la noche") {
-            if (hour in 1..11) hour += 12
-        } else if (period == "am" || period == "de la manana" || period == "de la madrugada") {
-            if (hour == 12) hour = 0
-        }
-        if (hour !in 0..23 || minute !in 0..59) {
-            say("Esa hora no es válida. Inténtalo de nuevo.")
-            return
-        }
-        val wake = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, hour)
-            set(java.util.Calendar.MINUTE, minute)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
-        }
-        val label = "Alarma solicitada por voz"
-        if (WakeUpAlarmScheduler.scheduleAt(this, wake.timeInMillis, label)) {
-            val whenText = java.text.SimpleDateFormat("HH:mm", Locale("es", "SV")).format(wake.time)
-            say("Listo. Te despertaré a las $whenText. Cuando suene, te saludaré y te diré tus pendientes.")
-        } else {
-            say("No pude programar el despertador. Comprueba los permisos de alarmas y notificaciones de JARVIS.")
+        val relative = Regex("(?:dentro de|en)\\s+(\\d+)\\s+(minutos?|mins?)").find(normalized)
+        try {
+            if (relative != null) {
+                val minutes = relative.groupValues[1].toIntOrNull() ?: 0
+                if (minutes !in 1..1440) {
+                    say("Dime un tiempo entre 1 minuto y 24 horas.")
+                    return
+                }
+                val timer = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, "Temporizador de JARVIS")
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(timer)
+                say("Listo. He enviado al reloj un temporizador de $minutes minutos.")
+                return
+            }
+
+            val match = Regex("(?:a las|para las|alarma las)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|de la manana|de la tarde|de la noche|de la madrugada)?").find(normalized)
+            if (match == null) {
+                say("Dime la hora. Por ejemplo: Jarvis, programa una alarma a las 6 de la mañana, o un temporizador dentro de 2 minutos.")
+                return
+            }
+            var hour = match.groupValues[1].toIntOrNull() ?: -1
+            val minute = match.groupValues[2].toIntOrNull() ?: 0
+            val period = match.groupValues[3]
+            if (period == "pm" || period == "de la tarde" || period == "de la noche") {
+                if (hour in 1..11) hour += 12
+            } else if (period == "am" || period == "de la manana" || period == "de la madrugada") {
+                if (hour == 12) hour = 0
+            }
+            if (hour !in 0..23 || minute !in 0..59) {
+                say("Esa hora no es válida. Inténtalo de nuevo.")
+                return
+            }
+            val alarm = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Alarma de JARVIS")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(alarm)
+            val whenText = String.format(Locale("es", "SV"), "%02d:%02d", hour, minute)
+            say("Listo. He enviado al reloj del teléfono la alarma de las $whenText.")
+        } catch (_: Exception) {
+            say("No pude abrir el reloj para crear la alarma. Comprueba que tengas una aplicación de reloj instalada.")
         }
     }
 
