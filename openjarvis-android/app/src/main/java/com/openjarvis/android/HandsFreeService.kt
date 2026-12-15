@@ -62,7 +62,6 @@ class HandsFreeService : Service() {
     @Volatile private var offlineRecognizer: OfflineRecognizer? = null
     @Volatile private var cachedToken: String? = null
     private var stopAfterSpeech = false
-    private var listening = false
     @Volatile private var speaking = false
     private var armed = false
     private val conversationContext = mutableListOf<Pair<String, String>>()
@@ -109,8 +108,9 @@ class HandsFreeService : Service() {
                 numThreads = 1,
                 provider = "cpu"
             )
-            localVad = Vad(assetManager = assets, config = vadConfig)
-            vad = localVad
+            val detector = Vad(assetManager = assets, config = vadConfig)
+            localVad = detector
+            vad = detector
 
             val whisperDir = "sherpa-onnx-whisper-tiny"
             val modelConfig = OfflineModelConfig(
@@ -125,14 +125,15 @@ class HandsFreeService : Service() {
                 numThreads = 2,
                 provider = "cpu"
             )
-            localRecognizer = OfflineRecognizer(
+            val asr = OfflineRecognizer(
                 assetManager = assets,
                 config = OfflineRecognizerConfig(
                     featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
                     modelConfig = modelConfig
                 )
             )
-            offlineRecognizer = localRecognizer
+            localRecognizer = asr
+            offlineRecognizer = asr
 
             if (!audioRunning || isStopped) return
             val minBytes = AudioRecord.getMinBufferSize(
@@ -157,15 +158,15 @@ class HandsFreeService : Service() {
                 val count = recorder.read(buffer, 0, buffer.size)
                 if (count <= 0) continue
                 if (speaking || stopAfterSpeech) {
-                    localVad.reset()
+                    detector.reset()
                     continue
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                localVad.acceptWaveform(samples)
-                while (!localVad.empty() && audioRunning && !speaking && !stopAfterSpeech) {
-                    val segment = localVad.front()
-                    localVad.pop()
-                    val transcript = transcribeSegment(localRecognizer, segment.samples)
+                detector.acceptWaveform(samples)
+                while (!detector.empty() && audioRunning && !speaking && !stopAfterSpeech) {
+                    val segment = detector.front()
+                    detector.pop()
+                    val transcript = transcribeSegment(asr, segment.samples)
                     if (transcript.isNotBlank()) {
                         handler.post {
                             if (!isStopped && !speaking && !stopAfterSpeech) processPhrase(transcript)
@@ -206,7 +207,6 @@ class HandsFreeService : Service() {
         val normalized = phrase.lowercase(Locale("es", "SV")).trim()
         if (!armed) {
             if (!Regex("^jarvis\\b").containsMatchIn(normalized)) {
-                listenAgain(350)
                 return
             }
             armed = true
