@@ -50,7 +50,7 @@ object JarvisVoice {
                     text = "",
                     config = GenerationConfig(
                         sid = 0,
-                        speed = 0.94f,
+                        speed = 0.90f,
                         phonemeCodepoints = phonemeCodes
                     )
                 )
@@ -81,6 +81,7 @@ object JarvisVoice {
                     .setBufferSizeInBytes(minBuffer)
                     .build()
                 currentTrack = player
+                runCatching { player.playbackRate = (audio.sampleRate * 0.97f).toInt() }
                 onStarted()
                 player.play()
                 var offset = 0
