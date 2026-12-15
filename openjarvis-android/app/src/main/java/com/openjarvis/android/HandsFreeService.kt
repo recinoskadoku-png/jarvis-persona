@@ -204,30 +204,46 @@ class HandsFreeService : Service(), TextToSpeech.OnInitListener {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             return "He bajado el volumen."
         }
-        val packageName = when {
-            q.contains("youtube music") || q.contains("música de youtube") -> "com.google.android.apps.youtube.music"
-            q.contains("whatsapp") -> "com.whatsapp"
-            q.contains("youtube") -> "com.google.android.youtube"
-            q.contains("chrome") -> "com.android.chrome"
-            q.contains("cámara") || q.contains("camara") -> "com.android.camera"
-            q.contains("ajustes") || q.contains("configuración") -> "com.android.settings"
-            q.contains("teléfono") || q.contains("llamadas") -> "com.google.android.dialer"
+        val target = when {
+            q.contains("youtube music") || q.contains("música de youtube") -> "youtube_music"
+            q.contains("whatsapp") -> "whatsapp"
+            q.contains("youtube") -> "youtube"
+            q.contains("google chrome") || q.contains("chrome") -> "chrome"
+            q.contains("cámara") || q.contains("camara") -> "camera"
+            q.contains("ajustes") || q.contains("configuración") -> "settings"
+            q.contains("teléfono") || q.contains("llamadas") -> "phone"
             else -> null
         }
-        val openVerb = Regex("^(por favor )?(abre|abrir|inicia|iniciar|lanza|ejecuta)\\b").containsMatchIn(q)
-        if (packageName != null && openVerb) {
-            val accessibility = PhoneControlService.instance
-            if (accessibility?.launchApp(packageName) == true) return "Abriendo la aplicación."
-            // Segundo intento desde el servicio visible de manos libres.
-            val launch = packageManager.getLaunchIntentForPackage(packageName)
-                ?: return "No encuentro esa aplicación instalada."
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return try {
-                startActivity(launch)
-                "Abriendo la aplicación."
-            } catch (_: Exception) {
-                "Android bloqueó la apertura desde segundo plano. Activa «Control del teléfono» en OpenJarvis y vuelve a intentarlo."
+        // Acepta pequeñas variaciones del reconocimiento de voz y signos de puntuación.
+        val openVerb = Regex("\\b(abre|abrir|inicia|iniciar|lanza|ejecuta)\\b").containsMatchIn(q)
+        if (target != null && openVerb) {
+            val packages = when (target) {
+                "youtube_music" -> listOf("com.google.android.apps.youtube.music")
+                "whatsapp" -> listOf("com.whatsapp")
+                "youtube" -> listOf("com.google.android.youtube")
+                // Chrome estable y variantes oficiales, por si el paquete del navegador cambia.
+                "chrome" -> listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev")
+                "camera" -> listOf("com.android.camera", "com.android.camera2")
+                "settings" -> listOf("com.android.settings")
+                "phone" -> listOf("com.google.android.dialer")
+                else -> emptyList()
             }
+            for (packageName in packages) {
+                val accessibility = PhoneControlService.instance
+                if (accessibility?.launchApp(packageName) == true) return "Abriendo la aplicación."
+                val launch = packageManager.getLaunchIntentForPackage(packageName) ?: continue
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(launch)
+                    return "Abriendo la aplicación."
+                } catch (_: Exception) {
+                    // Prueba el siguiente paquete compatible.
+                }
+            }
+            if (target == "chrome") {
+                return "No encuentro Google Chrome instalado o Android no permitió abrirlo. Comprueba que Chrome esté instalado."
+            }
+            return "No encuentro esa aplicación instalada o Android no permitió abrirla."
         }
         val service = PhoneControlService.instance
         val action = when {
