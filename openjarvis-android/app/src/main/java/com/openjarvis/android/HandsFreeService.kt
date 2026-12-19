@@ -289,6 +289,26 @@ class HandsFreeService : Service() {
 
     private fun runLocalCommand(command: String): String? {
         val q = command.lowercase(Locale.ROOT)
+        val rememberMatch = Regex("^recuerda(?: que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(command.trim())
+        if (rememberMatch != null) return JarvisMemory.remember(this, rememberMatch.groupValues[1])
+        val forgetMatch = Regex("^olvida(?: que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(command.trim())
+        if (forgetMatch != null) return JarvisMemory.forget(this, forgetMatch.groupValues[1])
+        if (q.contains("que recuerdas") || q.contains("qué recuerdas") || q == "mi memoria") {
+            return JarvisMemory.summary(this)
+        }
+        if (q.contains("lee mis notificaciones") || q.contains("leer notificaciones") ||
+            q.contains("qué notificaciones tengo") || q.contains("que notificaciones tengo") ||
+            q.contains("resume mis notificaciones") || q.contains("resumen de notificaciones")) {
+            return NotificationCaptureService.summary(this)
+        }
+        if (q.contains("activar lectura de notificaciones") || q.contains("configurar acceso a notificaciones")) {
+            return try {
+                startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Abriendo los permisos de acceso a notificaciones. Activa OpenJarvis y vuelve a hablarme."
+            } catch (_: Exception) {
+                "No pude abrir los permisos de notificaciones. Entra en Ajustes y busca Acceso a notificaciones."
+            }
+        }
         if (q in setOf("detener manos libres", "detener escucha", "apagar micrófono", "apagar microfono", "dejar de escuchar")) {
             stopAfterSpeech = true
             return "De acuerdo. Voy a detener el modo manos libres."
@@ -475,7 +495,7 @@ class HandsFreeService : Service() {
         val payload = JSONObject()
             .put("message", message)
             .put("context", JSONArray().apply {
-                context.takeLast(6).forEach { turn ->
+                JarvisMemory.contextTurns(this@HandsFreeService, context).takeLast(6).forEach { turn ->
                     put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
                 }
             })
