@@ -132,6 +132,7 @@ class HandsFreeService : Service() {
                 override fun onError(exception: Exception?) {
                     android.util.Log.e("OpenJarvisASR", "Vosk error", exception)
                     updateNotification("Error del micrófono. Reintentando reconocimiento.")
+                    stopVoskStream()
                     scheduleListeningRestart(900L)
                 }
                 override fun onTimeout() { scheduleListeningRestart(300L) }
@@ -230,9 +231,7 @@ class HandsFreeService : Service() {
         handler.postDelayed(task, delayMs)
     }
 
-    private fun stopAndroidListening() {
-        restartListening?.let(handler::removeCallbacks)
-        restartListening = null
+    private fun pauseVoskListening() {
         runCatching { speech?.stop() }
         runCatching { speech?.shutdown() }
         speech = null
@@ -240,6 +239,16 @@ class HandsFreeService : Service() {
         runCatching { noiseSuppressor?.release() }
         echoCanceler = null
         noiseSuppressor = null
+    }
+
+    private fun stopVoskStream() {
+        pauseVoskListening()
+    }
+
+    private fun stopAndroidListening() {
+        restartListening?.let(handler::removeCallbacks)
+        restartListening = null
+        pauseVoskListening()
         audioRunning = false
     }
 
@@ -644,7 +653,7 @@ class HandsFreeService : Service() {
         speaking = true
         processingCommand = true
         restartListening?.let(handler::removeCallbacks)
-        runCatching { speech?.setPause(true) }
+        pauseVoskListening()
         JarvisVoice.speak(
             applicationContext,
             message,
