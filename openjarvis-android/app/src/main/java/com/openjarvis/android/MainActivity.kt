@@ -422,12 +422,18 @@ class MainActivity : ComponentActivity() {
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
 
-        // Memoria personal persistente, controlada por el usuario y almacenada localmente.
-        val rememberMatch = Regex("^recuerda(?: que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())
+        // Normaliza órdenes de memoria: acepta "Jarvis, recuerda que..." y signos de voz.
+        val memoryCommand = raw.trim()
+            .replace(Regex("(?i)^(?:jarvis|yarvis|javis|jarvi)[,\\s:.-]*"), "")
+            .trim().trimEnd('.', '!', '?', '¿', '¡')
+        val memoryQuery = memoryCommand.lowercase(Locale.ROOT)
+        val rememberMatch = Regex("^recuerda(?:\\s+que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(memoryCommand)
         if (rememberMatch != null) return JarvisMemory.remember(this, rememberMatch.groupValues[1])
-        val forgetMatch = Regex("^olvida(?: que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(raw.trim())
+        val forgetMatch = Regex("^olvida(?:\\s+que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(memoryCommand)
         if (forgetMatch != null) return JarvisMemory.forget(this, forgetMatch.groupValues[1])
-        if (q.contains("que recuerdas") || q.contains("qué recuerdas") || q == "mi memoria") {
+        if (memoryQuery.contains("que recuerdas") || memoryQuery.contains("qué recuerdas") ||
+            memoryQuery.contains("que recuerdas de mi") || memoryQuery.contains("qué recuerdas de mí") ||
+            memoryQuery == "mi memoria") {
             return JarvisMemory.summary(this)
         }
 
