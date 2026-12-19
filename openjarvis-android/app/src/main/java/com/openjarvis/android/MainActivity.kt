@@ -346,6 +346,15 @@ class MainActivity : ComponentActivity() {
                         shape = RoundedCornerShape(13.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, violet.copy(alpha = 0.6f))
                     ) { Text("◉ BURBUJA FLOTANTE", fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            status = "En Acceso a notificaciones, activa OpenJarvis para que pueda leer y resumir avisos."
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = 0.45f))
+                    ) { Text("◉ ACTIVAR LECTURA DE NOTIFICACIONES", fontSize = 10.sp) }
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         TextButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("Permitir notificaciones y recordatorios", color = muted, fontSize = 10.sp)
@@ -429,6 +438,10 @@ class MainActivity : ComponentActivity() {
         }
         if (q.contains("activar lectura de notificaciones") || q.contains("configurar acceso a notificaciones")) {
             return launchSystemIntent(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Abriendo los permisos de acceso a notificaciones. Activa OpenJarvis y vuelve a la aplicación.")
+        }
+        if (q.contains("borra notificaciones guardadas") || q.contains("olvida mis notificaciones")) {
+            NotificationCaptureService.clear(this)
+            return "He borrado el resumen local de notificaciones."
         }
 
         // WhatsApp abre un borrador dirigido al número; el usuario revisa y pulsa Enviar.
