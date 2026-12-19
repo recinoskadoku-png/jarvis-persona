@@ -10,7 +10,6 @@ import android.provider.CalendarContract
 import android.provider.AlarmClock
 import android.os.Bundle
 import android.os.Build
-import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -93,35 +92,15 @@ class MainActivity : ComponentActivity() {
         val panel = Color(0xFF111B2D)
         val muted = Color(0xFF9BAFC8)
 
-        val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank() && !busy) {
-                prompt = spoken
-                val localResult = executePhoneCommand(spoken)
-                if (localResult != null) {
-                    appendMessage(messages, "user", spoken)
-                    appendMessage(messages, "assistant", localResult)
-                    prompt = ""
-                    JarvisVoice.speak(applicationContext, localResult)
-                } else {
-                    appendMessage(messages, "user", spoken)
-                    prompt = ""
-                    busy = true
-                    status = "Consultando la IA en línea…"
-                    val context = buildContext(messages.toList().dropLast(1))
-                    sendMessage(spoken, context) { answer, error ->
-                        busy = false
-                        if (answer != null) {
-                            appendMessage(messages, "assistant", answer)
-                            status = "IA en línea conectada."
-                            JarvisVoice.speak(applicationContext, answer)
-                        } else status = error ?: "No se pudo conectar con la IA en línea."
-                    }
-                }
-            }
-        }
+        // El botón de micrófono usa el mismo motor Vosk que el modo manos libres.
         val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchSpeech(speechLauncher) else status = "Permite el micrófono para usar la voz."
+            if (granted) {
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    status = if (startHandsFreeSession()) "Micrófono Vosk activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono."
+                }
+            } else status = "Permite el micrófono para usar la voz."
         }
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             status = if (granted) "Notificaciones permitidas. Ya puedo avisarte de tus recordatorios."
@@ -293,8 +272,10 @@ class MainActivity : ComponentActivity() {
                         ) { Text(if (busy) "PROCESANDO…" else "ENVIAR  ➤", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                         OutlinedButton(
                             onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech(speechLauncher)
-                                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) handsFreeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    else status = if (startHandsFreeSession()) "Micrófono Vosk activado. Di «Jarvis» para comenzar." else "No se pudo iniciar el micrófono."
+                                } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             modifier = Modifier.height(50.dp),
                             shape = RoundedCornerShape(16.dp),
@@ -620,15 +601,6 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             "No encontré una aplicación compatible para realizar esa acción."
         }
-    }
-
-    private fun launchSpeech(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-SV")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con OpenJarvis")
-        }
-        try { launcher.launch(intent) } catch (_: Exception) { }
     }
 
     private fun anonymousSession(): String {
