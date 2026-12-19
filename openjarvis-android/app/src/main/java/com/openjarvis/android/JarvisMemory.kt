@@ -51,7 +51,7 @@ object JarvisMemory {
     private fun read(context: Context): List<String> = runCatching {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_FACTS, "[]") ?: "[]"
         val array = JSONArray(raw)
-        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.takeLast(MAX_FACTS)
+        (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf { it.isNotBlank() } }.takeLast(MAX_FACTS)
     }.getOrDefault(emptyList())
 
     private fun write(context: Context, facts: List<String>) {
