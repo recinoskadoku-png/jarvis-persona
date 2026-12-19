@@ -413,6 +413,24 @@ class MainActivity : ComponentActivity() {
         val service = PhoneControlService.instance
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
 
+        // Memoria personal persistente, controlada por el usuario y almacenada localmente.
+        val rememberMatch = Regex("^recuerda(?: que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(raw.trim())
+        if (rememberMatch != null) return JarvisMemory.remember(this, rememberMatch.groupValues[1])
+        val forgetMatch = Regex("^olvida(?: que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(raw.trim())
+        if (forgetMatch != null) return JarvisMemory.forget(this, forgetMatch.groupValues[1])
+        if (q.contains("que recuerdas") || q.contains("qué recuerdas") || q == "mi memoria") {
+            return JarvisMemory.summary(this)
+        }
+
+        if (q.contains("lee mis notificaciones") || q.contains("leer notificaciones") ||
+            q.contains("qué notificaciones tengo") || q.contains("que notificaciones tengo") ||
+            q.contains("resume mis notificaciones") || q.contains("resumen de notificaciones")) {
+            return NotificationCaptureService.summary(this)
+        }
+        if (q.contains("activar lectura de notificaciones") || q.contains("configurar acceso a notificaciones")) {
+            return launchSystemIntent(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Abriendo los permisos de acceso a notificaciones. Activa OpenJarvis y vuelve a la aplicación.")
+        }
+
         // WhatsApp abre un borrador dirigido al número; el usuario revisa y pulsa Enviar.
         val whatsappMessage = Regex(
             "^(?:envía|envia|manda|mandar)\\s+(?:(?:un\\s+)?mensaje\\s+)?(?:por\\s+)?whatsapp\\s+a\\s+([+0-9][0-9\\s().-]{7,20})\\s+(?:diciendo|que\\s+diga|con\\s+el\\s+mensaje|el\\s+mensaje)\\s+(.+)$",
@@ -621,7 +639,7 @@ class MainActivity : ComponentActivity() {
                 val payload = JSONObject()
                     .put("message", message)
                     .put("context", JSONArray().apply {
-                        context.takeLast(6).forEach { turn ->
+                        JarvisMemory.contextTurns(this@MainActivity, context).takeLast(6).forEach { turn ->
                             put(JSONObject().put("user", turn.first.take(1000)).put("assistant", turn.second.take(1500)))
                         }
                     })
