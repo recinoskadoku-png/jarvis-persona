@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.height(14.dp))
                                 Text("JARVIS RESPONDE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                                 Text(reply, style = MaterialTheme.typography.bodyLarge)
-                                if (busy) { Spacer(Modifier.height(12.dp)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                                if (busy) { Spacer(Modifier.height(12.dp)); LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
                             }
                         }
                         Spacer(Modifier.height(16.dp))
