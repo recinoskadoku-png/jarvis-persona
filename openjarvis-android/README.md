@@ -51,3 +51,14 @@ gradle assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## JARVIS 2.0: memoria y notificaciones
+
+- Memoria personal persistente y local, editable mediante voz: «recuerda que ...», «¿qué recuerdas?», «olvida ...» y «olvida todo».
+- El resumen de memoria puede adjuntarse como contexto breve a una consulta de IA; los datos permanecen en el almacenamiento privado de la app.
+- Acceso opcional a notificaciones mediante un servicio Android de escucha, activado manualmente desde el botón **Activar lectura de notificaciones**.
+- Comandos: «lee mis notificaciones», «resume mis notificaciones» y «borra notificaciones guardadas».
+- El historial de notificaciones se limita a 40 entradas y se almacena localmente. No se adjunta automáticamente a las consultas de IA; solo se procesa localmente cuando se pide leerlo.
+
+### Permisos adicionales
+Para leer notificaciones, Android abre el panel **Acceso a notificaciones**. El usuario debe activar OpenJarvis manualmente. Puede revocar el acceso en cualquier momento desde los ajustes del sistema.
