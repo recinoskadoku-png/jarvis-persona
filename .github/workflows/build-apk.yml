@@ -2,7 +2,7 @@ name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, feature/gemini-assistant ]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-debug-apk
+          name: JARVIS-Gemini-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
