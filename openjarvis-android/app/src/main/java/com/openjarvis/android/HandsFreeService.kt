@@ -7,10 +7,21 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioManager
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.media.AudioRecord
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Bundle
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipInputStream
+import org.json.JSONObject
 import android.view.KeyEvent
 import android.provider.AlarmClock
 import android.Manifest
@@ -49,7 +60,12 @@ class HandsFreeService : Service() {
         .callTimeout(100, TimeUnit.SECONDS)
         .build()
 
-    private var speechRecognizer: SpeechRecognizer? = null
+    private var speech: SpeechService? = null
+    private var model: Model? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
+    @Volatile private var lastRecognizedText = ""
+    @Volatile private var lastRecognizedAt = 0L
     @Volatile private var audioRunning = false
     private var restartListening: Runnable? = null
     @Volatile private var cachedToken: String? = null
@@ -82,7 +98,7 @@ class HandsFreeService : Service() {
         if (!audioRunning) {
             isStopped = false
             audioRunning = true
-            startAndroidListening()
+            executor.execute { prepareModelAndListen() }
         }
         return START_NOT_STICKY
     }
@@ -91,61 +107,123 @@ class HandsFreeService : Service() {
      * Reconocimiento continuo mediante el servicio de voz de Android.
      * Usa el mismo motor del dictado del teléfono, configurado en español.
      */
-    private fun startAndroidListening() {
-        if (!audioRunning || isStopped || speaking || processingCommand) return
+    /** Vosk de Jarvis 3.0: escucha en español sin conexión y palabra de activación parcial. */
+    private fun prepareModelAndListen() {
         try {
-            if (speechRecognizer == null) {
-                // Usa el proveedor de voz predeterminado del teléfono, igual que el dictado manual.
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-
-                speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        if (!isStopped) updateNotification("Micrófono conectado. Di «Jarvis» para comenzar.")
+            val modelDir = File(filesDir, "vosk-model-small-es-0.42")
+            if (!File(modelDir, "conf").exists()) downloadAndExtract(modelDir)
+            if (isStopped || !audioRunning) return
+            model = Model(modelDir.absolutePath)
+            val recognizer = Recognizer(model, 16000.0f)
+            recognizer.setEndpointerMode(1)
+            speech = SpeechService(recognizer, 16000.0f)
+            attachAudioFilters(speech)
+            speech?.startListening(object : RecognitionListener {
+                override fun onResult(hypothesis: String?) { parseVoskText(hypothesis)?.let { processVoskPhrase(it) } }
+                override fun onFinalResult(hypothesis: String?) { parseVoskText(hypothesis)?.let { processVoskPhrase(it) } }
+                override fun onPartialResult(hypothesis: String?) {
+                    val partial = parseVoskPartial(hypothesis) ?: return
+                    val normalized = normalizeWake(partial)
+                    if (!armed && !speaking && !processingCommand &&
+                        (normalized == "jarvis" || normalized.endsWith(" jarvis"))) {
+                        handler.post { processPhrase("Jarvis") }
                     }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) {
-                        android.util.Log.w("OpenJarvisASR", "Error del reconocimiento Android: $error")
-                        scheduleListeningRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 450L)
-                    }
-                    override fun onResults(results: Bundle?) {
-                        val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull().orEmpty().trim()
-                        if (phrase.isNotBlank() && !isStopped && !speaking && !processingCommand) {
-                            android.util.Log.d("OpenJarvisASR", "Android reconoció: $phrase")
-                            processPhrase(phrase)
-                        }
-                        scheduleListeningRestart(500L)
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {}
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-            }
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-SV")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-SV")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            }
-            speechRecognizer?.startListening(request)
+                }
+                override fun onError(exception: Exception?) {
+                    android.util.Log.e("OpenJarvisASR", "Vosk error", exception)
+                    updateNotification("Error del micrófono. Reintentando reconocimiento.")
+                    scheduleListeningRestart(900L)
+                }
+                override fun onTimeout() { scheduleListeningRestart(300L) }
+            })
+            updateNotification("Escuchando «JARVIS» · Vosk sin conexión · filtros de audio disponibles")
         } catch (error: Exception) {
-            android.util.Log.e("OpenJarvisASR", "No se pudo iniciar el reconocimiento Android", error)
-            updateNotification("No se pudo iniciar el reconocimiento de voz. Comprueba el servicio de voz del teléfono.")
-            scheduleListeningRestart(1500L)
+            android.util.Log.e("OpenJarvisASR", "No se pudo iniciar Vosk", error)
+            updateNotification("No se pudo preparar la escucha: ${error.message ?: "error del modelo"}")
         }
+    }
+
+    private fun downloadAndExtract(destination: File) {
+        val zipFile = File(cacheDir, "vosk-es-model.zip")
+        val connection = (URL("https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-es-0.42.zip").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) error("Descarga del modelo: HTTP ${connection.responseCode}")
+            connection.inputStream.use { input -> FileOutputStream(zipFile).use { output -> input.copyTo(output) } }
+        } finally { connection.disconnect() }
+        val temp = File(filesDir, "vosk-model-temp").apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val parts = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+                val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else parts.firstOrNull().orEmpty()
+                if (relative.isNotBlank()) {
+                    val out = File(temp, relative).canonicalFile
+                    require(out.path.startsWith(temp.canonicalPath + File.separator)) { "Archivo de modelo no válido" }
+                    if (entry.isDirectory) out.mkdirs() else {
+                        out.parentFile?.mkdirs()
+                        FileOutputStream(out).use { zip.copyTo(it) }
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        require(File(temp, "conf").exists()) { "El modelo descargado está incompleto" }
+        destination.deleteRecursively()
+        check(temp.renameTo(destination)) { "No se pudo instalar el modelo" }
+        zipFile.delete()
+    }
+
+    private fun attachAudioFilters(service: SpeechService?) {
+        if (service == null) return
+        try {
+            val field = SpeechService::class.java.getDeclaredField("recorder")
+            field.isAccessible = true
+            val recorder = field.get(service) as? AudioRecord ?: return
+            val sessionId = recorder.audioSessionId
+            if (sessionId <= 0) return
+            if (AcousticEchoCanceler.isAvailable()) echoCanceler = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+            if (NoiseSuppressor.isAvailable()) noiseSuppressor = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+        } catch (error: Exception) {
+            android.util.Log.w("OpenJarvisASR", "Filtros de audio no disponibles", error)
+        }
+    }
+
+    private fun parseVoskText(json: String?): String? = runCatching {
+        if (json.isNullOrBlank()) null else JSONObject(json).optString("text").takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private fun parseVoskPartial(json: String?): String? = runCatching {
+        if (json.isNullOrBlank()) null else JSONObject(json).optString("partial").takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private fun normalizeWake(value: String): String =
+        java.text.Normalizer.normalize(value.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+
+    private fun processVoskPhrase(phrase: String) {
+        if (phrase.isBlank() || isStopped || speaking || processingCommand) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val normalized = normalizeWake(phrase)
+        if (normalized == lastRecognizedText && now - lastRecognizedAt < 1100L) return
+        lastRecognizedText = normalized
+        lastRecognizedAt = now
+        handler.post { processPhrase(phrase) }
     }
 
     private fun scheduleListeningRestart(delayMs: Long) {
         if (!audioRunning || isStopped) return
         restartListening?.let(handler::removeCallbacks)
         val task = Runnable {
-            if (audioRunning && !isStopped && !speaking && !processingCommand) {
-                runCatching { speechRecognizer?.cancel() }
-                startAndroidListening()
+            if (audioRunning && !isStopped && !speaking && !processingCommand && speech == null) {
+                executor.execute { prepareModelAndListen() }
             }
         }
         restartListening = task
@@ -155,9 +233,13 @@ class HandsFreeService : Service() {
     private fun stopAndroidListening() {
         restartListening?.let(handler::removeCallbacks)
         restartListening = null
-        runCatching { speechRecognizer?.cancel() }
-        runCatching { speechRecognizer?.destroy() }
-        speechRecognizer = null
+        runCatching { speech?.stop() }
+        runCatching { speech?.shutdown() }
+        speech = null
+        runCatching { echoCanceler?.release() }
+        runCatching { noiseSuppressor?.release() }
+        echoCanceler = null
+        noiseSuppressor = null
         audioRunning = false
     }
 
@@ -562,7 +644,7 @@ class HandsFreeService : Service() {
         speaking = true
         processingCommand = true
         restartListening?.let(handler::removeCallbacks)
-        runCatching { speechRecognizer?.cancel() }
+        runCatching { speech?.setPause(true) }
         JarvisVoice.speak(
             applicationContext,
             message,
@@ -658,6 +740,8 @@ class HandsFreeService : Service() {
         isStopped = true
         handler.removeCallbacksAndMessages(null)
         stopAndroidListening()
+        model?.close()
+        model = null
         JarvisVoice.stop()
         executor.shutdownNow()
         super.onDestroy()
