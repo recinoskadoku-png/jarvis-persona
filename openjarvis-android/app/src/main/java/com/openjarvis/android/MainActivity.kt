@@ -92,6 +92,12 @@ class MainActivity : ComponentActivity() {
         val panel = Color(0xFF111B2D)
         val muted = Color(0xFF9BAFC8)
 
+        // Permisos de notificación declarados antes del launcher del micrófono.
+        val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
+            } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
+        }
         // El botón de micrófono usa el mismo motor Vosk que el modo manos libres.
         val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
@@ -105,11 +111,6 @@ class MainActivity : ComponentActivity() {
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             status = if (granted) "Notificaciones permitidas. Ya puedo avisarte de tus recordatorios."
                 else "Activa las notificaciones de OpenJarvis en los ajustes del teléfono para recibir recordatorios."
-        }
-        val handsFreeNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                status = if (startHandsFreeSession()) "Modo manos libres activado. Di «Jarvis» para comenzar." else "Android no permitió iniciar el micrófono. Abre OpenJarvis y vuelve a intentarlo."
-            } else status = "Permite las notificaciones para mostrar el control visible del micrófono."
         }
         val handsFreeMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
