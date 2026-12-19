@@ -301,6 +301,10 @@ class HandsFreeService : Service() {
             q.contains("resume mis notificaciones") || q.contains("resumen de notificaciones")) {
             return NotificationCaptureService.summary(this)
         }
+        if (q.contains("borra notificaciones guardadas") || q.contains("olvida mis notificaciones")) {
+            NotificationCaptureService.clear(this)
+            return "He borrado el resumen local de notificaciones."
+        }
         if (q.contains("activar lectura de notificaciones") || q.contains("configurar acceso a notificaciones")) {
             return try {
                 startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
