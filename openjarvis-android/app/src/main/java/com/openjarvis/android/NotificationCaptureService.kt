@@ -12,8 +12,7 @@ import java.util.Locale
 
 /** Optional notification access. Keeps a short local-only digest. */
 class NotificationCaptureService : NotificationListenerService() {
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        val item = sbn ?: return
+    override fun onNotificationPosted(item: StatusBarNotification) {
         if (item.packageName == packageName || item.isOngoing) return
         val extras = item.notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
@@ -42,6 +41,10 @@ class NotificationCaptureService : NotificationListenerService() {
         private const val KEY_ITEMS = "items"
         private const val MAX_ITEMS = 40
         private val LOCK = Any()
+
+        fun clear(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ITEMS).apply()
+        }
 
         fun summary(context: Context, limit: Int = 12): String {
             val array = runCatching {
