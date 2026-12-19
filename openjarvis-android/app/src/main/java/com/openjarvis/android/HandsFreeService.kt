@@ -289,11 +289,15 @@ class HandsFreeService : Service() {
 
     private fun runLocalCommand(command: String): String? {
         val q = command.lowercase(Locale.ROOT)
-        val rememberMatch = Regex("^recuerda(?: que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(command.trim())
+        val memoryCommand = command.trim().trimEnd('.', '!', '?', '¿', '¡')
+        val memoryQuery = memoryCommand.lowercase(Locale.ROOT)
+        val rememberMatch = Regex("^recuerda(?:\\s+que)?\\s+(.+)$", RegexOption.IGNORE_CASE).find(memoryCommand)
         if (rememberMatch != null) return JarvisMemory.remember(this, rememberMatch.groupValues[1])
-        val forgetMatch = Regex("^olvida(?: que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(command.trim())
+        val forgetMatch = Regex("^olvida(?:\\s+que)?\\s*(.*)$", RegexOption.IGNORE_CASE).find(memoryCommand)
         if (forgetMatch != null) return JarvisMemory.forget(this, forgetMatch.groupValues[1])
-        if (q.contains("que recuerdas") || q.contains("qué recuerdas") || q == "mi memoria") {
+        if (memoryQuery.contains("que recuerdas") || memoryQuery.contains("qué recuerdas") ||
+            memoryQuery.contains("que recuerdas de mi") || memoryQuery.contains("qué recuerdas de mí") ||
+            memoryQuery == "mi memoria") {
             return JarvisMemory.summary(this)
         }
         if (q.contains("lee mis notificaciones") || q.contains("leer notificaciones") ||
