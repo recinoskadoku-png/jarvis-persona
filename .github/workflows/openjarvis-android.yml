@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/openjarvis-android-standalone
+      - feature/jarvis-2.0-integrated
     paths:
       - "openjarvis-android/**"
       - ".github/workflows/openjarvis-android.yml"
