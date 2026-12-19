@@ -21,7 +21,6 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
-import org.json.JSONObject
 import android.view.KeyEvent
 import android.provider.AlarmClock
 import android.Manifest
@@ -160,7 +159,7 @@ class HandsFreeService : Service() {
         ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
-                val parts = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+                val parts = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
                 val relative = if (parts.size > 1) parts.drop(1).joinToString("/") else parts.firstOrNull().orEmpty()
                 if (relative.isNotBlank()) {
                     val out = File(temp, relative).canonicalFile
